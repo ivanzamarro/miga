@@ -6,9 +6,7 @@ import {
   groupDiffForReview,
   type MigaInstance,
 } from '@/index';
-import { createScrollChoreography, type ScrollChoreography } from './crumb/choreography';
-import { mountCrumbCharacter } from './crumb/controller';
-import type { CrumbDiffKind } from './crumb/types';
+import { type CrumbController, mountCrumbCharacter } from './crumb/controller';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const ORDER_NOTE_DEMO_VALUE = 'demo-card-4242';
@@ -480,7 +478,7 @@ function createClipboardCopier(): ClipboardCopier {
   };
 }
 
-function initHeroProof(choreo: ScrollChoreography | null): void {
+function initHeroProof(heroCrumb: CrumbController | null): void {
   const proof = document.getElementById('hero-proof');
   const beforeBtn = document.getElementById('hero-btn-before');
   const afterBtn = document.getElementById('hero-btn-after');
@@ -499,8 +497,10 @@ function initHeroProof(choreo: ScrollChoreography | null): void {
       proof.classList.remove('is-drawing');
       void proof.getBoundingClientRect();
       proof.classList.add('is-drawing');
+      heroCrumb?.followTheCrumbs(proof);
+    } else {
+      heroCrumb?.glanceAt(proof);
     }
-    choreo?.reactToHeroProof(state, proof);
   };
   beforeBtn.addEventListener('click', () => setHeroState('before'));
   afterBtn.addEventListener('click', () => setHeroState('after'));
@@ -571,22 +571,18 @@ function hasActiveMutation(state: Readonly<PlaygroundMutations>): boolean {
 
 function initShowcase(): void {
   const copier = createClipboardCopier();
-  const moverEl = document.getElementById('miga-character-mover');
-  const choreo =
-    moverEl !== null
-      ? createScrollChoreography(
-          mountCrumbCharacter(moverEl, {
-            seed: 1.37,
-            lookTargets: [
-              () => document.getElementById('hero-proof'),
-              () => document.getElementById('specimen-root'),
-              () => document.getElementById('changes-list'),
-            ],
-          }),
-          moverEl,
-        )
+  const heroStage = document.getElementById('hero-crumb-stage');
+  const heroCrumb =
+    heroStage !== null
+      ? mountCrumbCharacter(heroStage, {
+          seed: 1.37,
+          lookTargets: [
+            () => document.getElementById('hero-proof'),
+            () => document.getElementById('hero-btn-after'),
+          ],
+        })
       : null;
-  initHeroProof(choreo);
+  initHeroProof(heroCrumb);
   initDocsSnippets(copier);
 
   const specimenRoot = document.getElementById('specimen-root');
@@ -634,6 +630,15 @@ function initShowcase(): void {
     return;
   }
 
+  const playgroundStage = document.getElementById('playground-crumb-stage');
+  const playgroundCrumb =
+    playgroundStage !== null
+      ? mountCrumbCharacter(playgroundStage, {
+          seed: 3.19,
+          lookTargets: [() => specimenRoot, () => changesListEl, () => addBtn],
+        })
+      : null;
+
   let refs = renderCartSpecimen(specimenRoot);
   let clockOffsetSeconds = 0;
   const updateClock = (): void => {
@@ -679,7 +684,7 @@ function initShowcase(): void {
     syncToolbar();
   };
 
-  const recomputeDiff = (reactionKind: CrumbDiffKind = 'modified'): void => {
+  const recomputeDiff = (): void => {
     viewMode = 'after';
     // Capture fresh baseline in current theme, viewport, and loaded web fonts.
     applyMutationState(refs, BASELINE_MUTATIONS, false, false);
@@ -701,25 +706,29 @@ function initShowcase(): void {
       grouped.totalElements === 0
         ? 'Back at baseline — 0 differences.'
         : `${displayCount} component${displayCount === 1 ? '' : 's'} changed (${privacyOk ? 'order ref input omitted from export' : 'privacy warning'}).`;
-    choreo?.reactToDiff(grouped.totalElements > 0 ? reactionKind : 'reset', specimenRoot);
+    if (grouped.totalElements > 0) {
+      playgroundCrumb?.followTheCrumbs(specimenRoot);
+    } else {
+      playgroundCrumb?.setMood('satisfied');
+    }
     refreshChangesUI();
   };
 
   addBtn.addEventListener('click', () => {
     mutations.added = !mutations.added;
-    recomputeDiff(mutations.added ? 'added' : 'removed');
+    recomputeDiff();
   });
   removeBtn.addEventListener('click', () => {
     mutations.removed = !mutations.removed;
-    recomputeDiff(mutations.removed ? 'removed' : 'added');
+    recomputeDiff();
   });
   spacingBtn.addEventListener('click', () => {
     mutations.spaced = !mutations.spaced;
-    recomputeDiff('modified');
+    recomputeDiff();
   });
   moveBtn.addEventListener('click', () => {
     mutations.moved = !mutations.moved;
-    recomputeDiff('moved');
+    recomputeDiff();
   });
 
   noiseBtn.addEventListener('click', () => {
@@ -740,7 +749,11 @@ function initShowcase(): void {
       flaggedIds.clear();
       refreshChangesUI();
     }
-    choreo?.reactToDiff(noiseDiff.summary.total === 0 ? 'reset' : 'modified', specimenRoot);
+    if (noiseDiff.summary.total === 0) {
+      playgroundCrumb?.setMood('satisfied');
+    } else {
+      playgroundCrumb?.followTheCrumbs(specimenRoot);
+    }
   });
 
   resetBtn.addEventListener('click', () => {
@@ -754,7 +767,7 @@ function initShowcase(): void {
     hudOpen = false;
     flaggedIds.clear();
     statusEl.textContent = 'Baseline restored. Make a little mess to inspect a fresh diff.';
-    choreo?.reactToDiff('reset', specimenRoot);
+    playgroundCrumb?.setMood('satisfied');
     refreshChangesUI();
   });
 
@@ -810,14 +823,14 @@ function initShowcase(): void {
       flaggedIds.size > 0 ? { flaggedGroupIds: [...flaggedIds] } : undefined,
     );
     copier.copy(copyAgentBtn, prompt, 'Copied!', 'Copy for Agent');
-    choreo?.crumb.setMood('excited');
+    playgroundCrumb?.setMood('excited');
   });
 
   copyJsonBtn.addEventListener('click', () => {
     if (currentDiff === null) return;
     const json = JSON.stringify(miga.export(currentDiff), null, 2);
     copier.copy(copyJsonBtn, json, 'Copied JSON', 'Copy JSON');
-    choreo?.crumb.setMood('satisfied');
+    playgroundCrumb?.setMood('satisfied');
   });
 
   refreshChangesUI();
@@ -825,7 +838,8 @@ function initShowcase(): void {
   window.addEventListener('beforeunload', () => {
     window.clearInterval(clockTimer);
     copier.dispose();
-    choreo?.dispose();
+    heroCrumb?.dispose();
+    playgroundCrumb?.dispose();
     miga.dispose();
   });
 }

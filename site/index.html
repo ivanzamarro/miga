@@ -104,7 +104,7 @@
             </div>
 
             <div class="crumb-cue">
-              <div id="hero-crumb-anchor" class="crumb-anchor crumb-anchor-hero" aria-hidden="true"></div>
+              <div id="hero-crumb-stage" class="crumb-stage crumb-stage-hero"></div>
               <span class="hand-note">follow the crumbs</span>
               <svg class="cue-arrow" viewBox="0 0 64 26" aria-hidden="true">
                 <path
@@ -372,11 +372,7 @@
                   </svg>
                 </h2>
               </div>
-              <div
-                id="playground-crumb-anchor"
-                class="crumb-anchor crumb-anchor-playground"
-                aria-hidden="true"
-              ></div>
+              <div id="playground-crumb-stage" class="crumb-stage crumb-stage-playground"></div>
             </div>
 
             <div class="workbench-note-col">
@@ -541,16 +537,6 @@
 
       <!-- CALM TECHNICAL DOCUMENTATION -->
       <section id="setup" class="docs-section" aria-labelledby="setup-heading">
-        <svg class="docs-crumb-trace" viewBox="0 0 36 16" aria-hidden="true">
-          <path
-            d="M5 11 C3 7 6 3 11 4 C15 4 17 8 15 11 C13 14 7 14 5 11 Z"
-            fill="#F7CD64"
-            stroke="#252820"
-            stroke-width="1.6"
-          />
-          <circle cx="24" cy="10" r="2.6" fill="#D9EA76" stroke="#252820" stroke-width="1.4" />
-          <circle cx="32" cy="11" r="1.5" fill="#252820" />
-        </svg>
         <div class="shell docs-shell">
           <div class="docs-intro">
             <p class="docs-eyebrow">Documentation · Quick Start</p>
@@ -961,11 +947,6 @@ Unflagged: 2 other changed elements omitted.</code></pre>
         </div>
       </div>
     </footer>
-
-    <!-- Single continuous decorative layer for Miga's Follow the Crumbs scroll choreography -->
-    <div class="miga-stage-layer" aria-hidden="true">
-      <div id="miga-character-mover" class="miga-character-mover"></div>
-    </div>
 
     <script type="module" src="./main.ts"></script>
   </body>

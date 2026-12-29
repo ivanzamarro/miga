@@ -1,13 +1,7 @@
 // Interactive lifecycle controller for Miga's procedural crumb character.
 // Handles desktop pointer attention, rapid-swipe surprise, tactile poke dent,
 // dedicated mobile autonomous gestures, offscreen pause, and prefers-reduced-motion.
-import {
-  buildAwakeningSequence,
-  buildDiffReactionSequence,
-  buildFollowTheCrumbsSequence,
-  computeMoodTarget,
-  pickMobileGesture,
-} from './moods';
+import { buildFollowTheCrumbsSequence, computeMoodTarget, pickMobileGesture } from './moods';
 import { createCrumbSvgRig, renderCrumbFrame } from './render';
 import {
   clamp,
@@ -20,14 +14,7 @@ import {
   stepSecondaryCrumbs,
   triggerSecondaryCrumbs,
 } from './springs';
-import type {
-  CrumbChoreographyDrive,
-  CrumbDebugSnapshot,
-  CrumbDent,
-  CrumbDiffKind,
-  CrumbMood,
-  CrumbSequenceBeat,
-} from './types';
+import type { CrumbDebugSnapshot, CrumbDent, CrumbMood, CrumbSequenceBeat } from './types';
 
 export interface CrumbControllerOptions {
   readonly seed?: number;
@@ -48,14 +35,6 @@ export interface CrumbController {
   setMood(mood: CrumbMood, options?: { readonly lock?: boolean }): void;
   /** Trigger the signature "Follow the crumbs" sequence toward a target element or direction. */
   followTheCrumbs(target?: Element | { readonly dir: number; readonly travelX?: number }): void;
-  /** Play nuanced Playground reaction for a real computed diff kind. */
-  reactToDiff(kind: CrumbDiffKind, target?: Element | { readonly dir: number }): void;
-  /** Play Scene 1 awakening (eyes open -> notice visitor -> glance toward proof window). */
-  playAwakening(proofTarget?: Element | null): void;
-  /** Feed smooth scroll-driven posture biases & impulses without restarting keyframes. */
-  driveChoreography(drive: CrumbChoreographyDrive | null): void;
-  /** Pause or resume the animation loop (e.g. while tucked behind quiet documentation). */
-  setPaused(paused: boolean): void;
   /** Brief surprised recoil (e.g. rapid movement or unexpected removal). */
   surprise(dir?: number): void;
   /** Gentle wake-up perk when returning into view or starting an interaction. */
@@ -154,22 +133,9 @@ export function mountCrumbCharacter(
 
   // Lifecycle & visibility
   let visible = true;
-  let externallyPaused = false;
-  let docHidden = document.hidden;
   let rafId: number | null = null;
   let lastFrameMs = 0;
   let disposed = false;
-
-  // External scroll choreography biases (yield cleanly to explicit diff/poke sequences)
-  let choreoActive = false;
-  let choreoGazeX = 0;
-  let choreoGazeY = 0;
-  let choreoTiltBias = 0;
-  let choreoSquashBias = 0;
-  let choreoSwayBias = 0;
-
-  const isRunningAllowed = (): boolean =>
-    !disposed && visible && !externallyPaused && !docHidden && !reducedQuery.matches;
 
   const notifyMood = (next: CrumbMood): void => {
     if (mood === next) return;
@@ -285,7 +251,7 @@ export function mountCrumbCharacter(
 
   const tick = (now: number): void => {
     rafId = null;
-    if (!isRunningAllowed()) return;
+    if (disposed || !visible || reducedQuery.matches) return;
 
     const dt = lastFrameMs === 0 ? 1 / 60 : clamp((now - lastFrameMs) / 1000, 0.001, 0.05);
     lastFrameMs = now;
@@ -297,13 +263,7 @@ export function mountCrumbCharacter(
 
     // Smoothly decay pointer attention when idle so it never chases endlessly.
     const wantAttention =
-      !isTouchMode() &&
-      !choreoActive &&
-      sequence.length === 0 &&
-      !moodLocked &&
-      now < pointerAttentionUntil
-        ? 1
-        : 0;
+      !isTouchMode() && sequence.length === 0 && !moodLocked && now < pointerAttentionUntil ? 1 : 0;
     attentionStrength = lerp(attentionStrength, wantAttention, Math.min(1, dt * 6));
     dent.depth = lerp(dent.depth, targetDentDepth, Math.min(1, dt * 18));
 
@@ -318,17 +278,9 @@ export function mountCrumbCharacter(
       attentionStrength,
     });
 
-    if (choreoActive && sequence.length === 0 && !moodLocked) {
-      target.yaw = clamp(target.yaw * 0.25 + choreoGazeX * 0.85, -0.95, 0.95);
-      target.pitch = clamp(target.pitch * 0.25 + choreoGazeY * 0.8, -0.75, 0.75);
-      target.tilt += choreoTiltBias;
-      target.squash += choreoSquashBias;
-      target.sway += choreoSwayBias;
-    }
-
-    // Eyes turn quicker when noticing something new or reversing scroll direction.
+    // Eyes turn quicker when noticing something new (anticipation & overlapping action).
     const gazeHurry =
-      mood === 'curious' || mood === 'surprised' || choreoActive || sequence.length > 0 ? 1.9 : 1.2;
+      mood === 'curious' || mood === 'surprised' || sequence.length > 0 ? 1.85 : 1.2;
     integratePose(pose, speed, target, dt, gazeHurry);
     stepSecondaryCrumbs(crumbs, pose.x, leaderDir, dt);
     renderCrumbFrame(rig, pose, time, dent, crumbs);
@@ -337,7 +289,7 @@ export function mountCrumbCharacter(
   };
 
   const ensureRunning = (): void => {
-    if (disposed || !visible || externallyPaused || docHidden) return;
+    if (disposed || !visible) return;
     if (reducedQuery.matches) {
       renderReduced();
       return;
@@ -408,74 +360,6 @@ export function mountCrumbCharacter(
 
     leaderDir = dir;
     startSequence(buildFollowTheCrumbsSequence(dir, travelX, gazeY));
-  };
-
-  const reactToDiff: CrumbController['reactToDiff'] = (kind, target) => {
-    let dir = 1;
-    let gazeY = -0.1;
-    if (target instanceof Element) {
-      const vec = computeElementDirection(rig.svg, target);
-      dir = Math.abs(vec.x) > 0.08 ? Math.sign(vec.x) : 1;
-      gazeY = vec.y * 0.7;
-    } else if (target !== undefined) {
-      dir = target.dir === 0 ? 1 : Math.sign(target.dir);
-    }
-    leaderDir = dir;
-    startSequence(buildDiffReactionSequence(kind, dir, gazeY));
-  };
-
-  const playAwakening: CrumbController['playAwakening'] = (proofTarget) => {
-    if (reducedQuery.matches) {
-      renderReduced();
-      return;
-    }
-    const dir = proofTarget ? computeElementDirection(rig.svg, proofTarget) : { x: 0.75, y: 0.05 };
-    startSequence(buildAwakeningSequence(dir.x, dir.y));
-  };
-
-  const applyChoreoImpulses = (drive: CrumbChoreographyDrive): void => {
-    if (sequence.length === 0 && !moodLocked && drive.moodHint !== undefined) {
-      notifyMood(drive.moodHint);
-    }
-    speed.y = Math.min(speed.y, drive.hopVy ?? speed.y);
-    speed.squash += drive.squashImpulse ?? 0;
-    speed.ripple += drive.rippleImpulse ?? 0;
-    if (drive.launchCrumbsDir !== undefined) {
-      leaderDir = drive.launchCrumbsDir >= 0 ? 1 : -1;
-      triggerSecondaryCrumbs(crumbs, pose.x, pose.x + leaderDir * 12, leaderDir);
-    }
-  };
-
-  const driveChoreography: CrumbController['driveChoreography'] = (drive) => {
-    if (drive === null || !drive.active) {
-      choreoActive = false;
-      choreoTiltBias = 0;
-      choreoSquashBias = 0;
-      choreoSwayBias = 0;
-      return;
-    }
-    choreoActive = true;
-    choreoGazeX = drive.gazeX ?? choreoGazeX;
-    choreoGazeY = drive.gazeY ?? choreoGazeY;
-    choreoTiltBias = drive.tiltBias ?? 0;
-    choreoSquashBias = drive.squashBias ?? 0;
-    choreoSwayBias = drive.swayBias ?? 0;
-    applyChoreoImpulses(drive);
-    lastActivity = time;
-    ensureRunning();
-  };
-
-  const setPaused: CrumbController['setPaused'] = (paused) => {
-    if (externallyPaused === paused) return;
-    externallyPaused = paused;
-    if (paused) {
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-      return;
-    }
-    ensureRunning();
   };
 
   const surprise: CrumbController['surprise'] = (dir = 1) => {
@@ -631,16 +515,6 @@ export function mountCrumbCharacter(
     }
   };
 
-  const onVisibilityChange = (): void => {
-    docHidden = document.hidden;
-    if (docHidden && rafId !== null) {
-      window.cancelAnimationFrame(rafId);
-      rafId = null;
-    } else if (!docHidden) {
-      ensureRunning();
-    }
-  };
-
   if (interactive) {
     rig.svg.style.cursor = 'pointer';
     rig.svg.style.touchAction = 'manipulation';
@@ -649,7 +523,6 @@ export function mountCrumbCharacter(
     rig.svg.addEventListener('pointercancel', onPointerCancel);
   }
   window.addEventListener('pointermove', onWindowPointerMove, { passive: true });
-  document.addEventListener('visibilitychange', onVisibilityChange);
   reducedQuery.addEventListener('change', onReducedChange);
 
   // Initial paint + boot loop.
@@ -664,10 +537,6 @@ export function mountCrumbCharacter(
     svg: rig.svg,
     setMood,
     followTheCrumbs,
-    reactToDiff,
-    playAwakening,
-    driveChoreography,
-    setPaused,
     surprise,
     wake,
     glanceAt,
@@ -687,7 +556,6 @@ export function mountCrumbCharacter(
       window.removeEventListener('pointerup', onPointerUp);
       rig.svg.removeEventListener('pointercancel', onPointerCancel);
       window.removeEventListener('pointermove', onWindowPointerMove);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
       reducedQuery.removeEventListener('change', onReducedChange);
       rig.svg.remove();
     },
