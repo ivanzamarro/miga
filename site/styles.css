@@ -685,7 +685,7 @@ pre {
 }
 
 .proof-window[data-hero-state="before"] .hero-callout-strip {
-  opacity: 0.35;
+  display: none;
 }
 
 /* Floating desktop annotations on Hero proof window */
@@ -973,9 +973,16 @@ pre {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--stage-rule);
+}
+
+#specimen-root.is-capturing,
+#specimen-root.is-capturing * {
+  animation: none;
+  transition: none;
 }
 
 .cart-shop-name {

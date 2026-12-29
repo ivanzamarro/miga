@@ -1,17 +1,21 @@
 // Real Webpack 5 + webpack-dev-server HMR E2E tests in Chromium.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import webpack from 'webpack';
 import WebpackDevServer from 'webpack-dev-server';
 import { migaWebpackPlugin } from '@/adapters/webpack';
-import type { ExportReport } from '@/index';
-
-interface MigaDevHook {
-  getLastReport(): ExportReport | null;
-  getLastPrompt(): string | null;
-}
+import type { ExportReport, MigaDevHook } from '@/index';
 
 declare global {
   interface Window {
@@ -20,6 +24,28 @@ declare global {
 }
 
 const REPO_ROOT = resolve(import.meta.dirname, '../..');
+
+function latestMtimeMs(dir: string): number {
+  let newest = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    const mtime = entry.isDirectory() ? latestMtimeMs(full) : statSync(full).mtimeMs;
+    if (mtime > newest) {
+      newest = mtime;
+    }
+  }
+  return newest;
+}
+
+test.beforeAll(() => {
+  const srcMtime = latestMtimeMs(resolve(REPO_ROOT, 'src'));
+  for (const rel of ['dist/index.js', 'dist/adapters/webpack.js']) {
+    const target = resolve(REPO_ROOT, rel);
+    if (!existsSync(target) || statSync(target).mtimeMs < srcMtime) {
+      throw new Error(`Stale ${rel} (older than src/): run "pnpm run build" first.`);
+    }
+  }
+});
 
 interface WebpackWorkspace {
   readonly dir: string;
@@ -289,6 +315,9 @@ test('migaWebpackPlugin detects CSS-only and JS/DOM HMR edits, redacts inputs, a
     });
     const afterJsEdit = await page.evaluate(() => ({
       report: window.__MIGA__?.getLastReport() ?? null,
+      cumulative: window.__MIGA__?.getCumulativeReport() ?? null,
+      baseline: window.__MIGA__?.getBaselineReport() ?? null,
+      status: window.__MIGA__?.getStatus() ?? null,
     }));
 
     await page.evaluate(() => {
@@ -326,7 +355,15 @@ test('migaWebpackPlugin detects CSS-only and JS/DOM HMR edits, redacts inputs, a
 
     expect(initialHook).toEqual({
       frozen: true,
-      keys: ['getLastPrompt', 'getLastReport'],
+      keys: [
+        'getBaselinePrompt',
+        'getBaselineReport',
+        'getCumulativePrompt',
+        'getCumulativeReport',
+        'getLastPrompt',
+        'getLastReport',
+        'getStatus',
+      ],
       report: null,
       prompt: null,
     });
@@ -364,6 +401,22 @@ test('migaWebpackPlugin detects CSS-only and JS/DOM HMR edits, redacts inputs, a
         selector: 'button[data-miga-key="wp-save"]',
       }),
     );
+    expect(afterJsEdit.baseline).toBeNull();
+    expect(afterJsEdit.status?.hasSessionBaseline).toBe(true);
+    expect(afterJsEdit.status?.hasPinnedBaseline).toBe(false);
+    expect(afterJsEdit.cumulative?.comparable).toBe(true);
+    expect(afterJsEdit.cumulative?.changes).toContainEqual(
+      expect.objectContaining({
+        kind: 'style-changed',
+        selector: 'button[data-miga-key="wp-cta"]',
+      }),
+    );
+    expect(afterJsEdit.cumulative?.changes).toContainEqual(
+      expect.objectContaining({
+        kind: 'added',
+        selector: 'button[data-miga-key="wp-save"]',
+      }),
+    );
     expect(afterReload.beforeUnload?.report?.comparable).toBe(false);
     expect(afterReload.beforeUnload?.report?.settleReason).toBe('full-reload');
     expect(afterReload.beforeUnload?.report?.incomparableReason).toBe('full-reload');
@@ -391,8 +444,8 @@ test('migaWebpackPlugin injects zero bytes in Webpack production mode', async ()
       resolve: {
         modules: [resolve(REPO_ROOT, 'node_modules'), 'node_modules'],
         alias: {
-          'miga-ui/webpack': resolve(REPO_ROOT, 'dist/adapters/webpack.js'),
-          'miga-ui$': resolve(REPO_ROOT, 'dist/index.js'),
+          'miga/webpack': resolve(REPO_ROOT, 'dist/adapters/webpack.js'),
+          miga$: resolve(REPO_ROOT, 'dist/index.js'),
         },
       },
       resolveLoader: {

@@ -494,6 +494,33 @@ describe('attachWebpack', () => {
     expect(harnessWithoutRemove.shown).toHaveLength(0);
   });
 
+  it('reuses the initial attach snapshot for onSessionBaseline and forwards after snapshots to onDiff', async () => {
+    const initial = makeSnapshot(0, 1);
+    const before1 = makeSnapshot(0, 2);
+    const after1 = makeSnapshot(24, 3);
+    const fakeHot = createFakeWebpackHot();
+    const harness = createFakeTarget([initial, before1, after1]);
+    const sessionBaselines: Snapshot[] = [];
+    const diffAfters: Array<Snapshot | undefined> = [];
+    const detach = attachWebpack(harness.target, fakeHot.hot, {
+      onSessionBaseline: (snap) => sessionBaselines.push(snap),
+      onDiff: (_diff, after) => diffAfters.push(after),
+    });
+
+    expect(harness.captureCount()).toBe(1);
+    expect(sessionBaselines).toEqual([initial]);
+
+    fakeHot.emitStatus('prepare');
+    fakeHot.emitStatus('apply');
+    fakeHot.emitStatus('idle');
+    harness.settles[0]?.resolve('settled');
+    await flushMicrotasks();
+    detach();
+
+    expect(sessionBaselines).toHaveLength(1);
+    expect(diffAfters).toEqual([after1]);
+  });
+
   it('automatically detaches when hot.dispose fires', async () => {
     const fakeHot = createFakeWebpackHot(true);
     const harness = createFakeTarget([makeSnapshot(0), makeSnapshot(0), makeSnapshot(30)]);
@@ -636,35 +663,31 @@ describe('migaWebpackPlugin', () => {
 
     plugin.apply(compiler);
     const script = decodeDataUriEntry(calls[0]?.entry ?? '');
-    const hookBlock = script.match(/globalThis\.__MIGA__\s*=\s*Object\.freeze\(\{[\s\S]*?\}\);/);
 
     expect(configCheck.plugins).toHaveLength(1);
     expect(calls).toHaveLength(1);
     expect(calls[0]?.context).toBe('/project');
     expect(calls[0]?.options).toEqual({});
     expect(calls[0]?.appliedTo).toBe(compiler);
-    expect(script).toContain("from 'miga-ui'");
+    expect(script).toContain("import { createDevHook, createMiga } from 'miga-ui';");
     expect(script).toContain("from 'miga-ui/webpack'");
-    expect(script).toContain('createMiga');
     expect(script).toContain('attachWebpack');
     expect(script).toContain('import.meta.webpackHot');
     expect(script).toContain('DOMContentLoaded');
     expect(script).toContain('queueMicrotask');
+    expect(script).toContain('const dev = createDevHook(miga);');
+    expect(script).toContain('globalThis.__MIGA__ = dev.hook;');
+    expect(script).toContain('onSessionBaseline: dev.onSessionBaseline');
+    expect(script).toContain('onDiff: dev.onDiff');
+    expect(script).toContain('dev.dispose();');
     expect(script).toContain('delete globalThis.__MIGA__;');
     expect(script).toContain('"#app"');
     expect(script).toContain('"[data-clock]"');
     expect(script).toContain('"quietMs":80');
     expect(script).toContain('"timeoutMs":800');
     expect(script).toContain('"initialOpen":true');
-    expect(hookBlock).not.toBeNull();
-    expect(hookBlock?.[0]).toContain(
-      'getLastReport: () => (lastDiff ? miga.export(lastDiff) : null)',
-    );
-    expect(hookBlock?.[0]).toContain(
-      'getLastPrompt: () => (lastDiff ? miga.exportAgentPrompt(lastDiff) : null)',
-    );
-    expect(hookBlock?.[0]).not.toContain('pinBaseline');
-    expect(hookBlock?.[0]).not.toContain('dispose');
+    expect(script).not.toContain('pinBaseline');
+    expect(script).not.toContain('clearBaseline');
   });
 
   it('skips injection for non-development modes and non-browser targets (zero production bytes)', () => {

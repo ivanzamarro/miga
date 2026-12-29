@@ -423,6 +423,32 @@ describe('attachVite', () => {
     expect(harnessWithoutOff.shown).toHaveLength(0);
   });
 
+  it('reuses the initial attach snapshot for onSessionBaseline and forwards after snapshots to onDiff', async () => {
+    const initial = makeSnapshot(0, 1);
+    const before1 = makeSnapshot(0, 2);
+    const after1 = makeSnapshot(24, 3);
+    const fakeHot = createFakeHot();
+    const harness = createFakeTarget([initial, before1, after1]);
+    const sessionBaselines: Snapshot[] = [];
+    const diffAfters: Array<Snapshot | undefined> = [];
+    const detach = attachVite(harness.target, fakeHot.hot, {
+      onSessionBaseline: (snap) => sessionBaselines.push(snap),
+      onDiff: (_diff, after) => diffAfters.push(after),
+    });
+
+    expect(harness.captureCount()).toBe(1);
+    expect(sessionBaselines).toEqual([initial]);
+
+    fakeHot.emit('vite:beforeUpdate');
+    fakeHot.emit('vite:afterUpdate');
+    harness.settles[0]?.resolve('settled');
+    await flushMicrotasks();
+    detach();
+
+    expect(sessionBaselines).toHaveLength(1);
+    expect(diffAfters).toEqual([after1]);
+  });
+
   it('automatically detaches when hot.dispose fires', async () => {
     const fakeHot = createFakeHot(true);
     const harness = createFakeTarget([makeSnapshot(0), makeSnapshot(0), makeSnapshot(30)]);
@@ -459,7 +485,7 @@ describe('migaVitePlugin', () => {
     const resolvedId = plugin.resolveId(src);
     const loaded = resolvedId !== undefined ? plugin.load(resolvedId) : undefined;
 
-    expect(plugin.name).toBe('miga');
+    expect(plugin.name).toBe('miga-ui');
     expect(plugin.apply).toBe('serve');
     expect(tags).toHaveLength(1);
     expect(scriptTag?.tag).toBe('script');
@@ -480,28 +506,21 @@ describe('migaVitePlugin', () => {
     expect(loaded).toContain('"initialOpen":true');
   });
 
-  it('exposes a frozen read-only globalThis.__MIGA__ dev hook and deletes it on HMR dispose', () => {
+  it('wires read-only createDevHook onto globalThis.__MIGA__ and cleans up on HMR dispose', () => {
     const plugin = migaVitePlugin({ rootSelector: '#app' });
 
     const resolvedId = plugin.resolveId('/@miga/bootstrap') ?? '';
     const script = plugin.load(resolvedId) ?? '';
-    const hookBlock = script.match(/globalThis\.__MIGA__\s*=\s*Object\.freeze\(\{[\s\S]*?\}\);/);
 
-    expect(hookBlock).not.toBeNull();
-    expect(hookBlock?.[0]).toContain(
-      'getLastReport: () => (lastDiff ? miga.export(lastDiff) : null)',
-    );
-    expect(hookBlock?.[0]).toContain(
-      'getLastPrompt: () => (lastDiff ? miga.exportAgentPrompt(lastDiff) : null)',
-    );
-    expect(hookBlock?.[0]).not.toContain('pinBaseline');
-    expect(hookBlock?.[0]).not.toContain('clearBaseline');
-    expect(hookBlock?.[0]).not.toContain('show');
-    expect(hookBlock?.[0]).not.toContain('hide');
-    expect(hookBlock?.[0]).not.toContain('dispose');
-    expect(script).toContain('onDiff: (diff) => {');
-    expect(script).toContain('lastDiff = diff;');
+    expect(script).toContain("import { createDevHook, createMiga } from 'miga-ui';");
+    expect(script).toContain('const dev = createDevHook(miga);');
+    expect(script).toContain('globalThis.__MIGA__ = dev.hook;');
+    expect(script).toContain('onSessionBaseline: dev.onSessionBaseline');
+    expect(script).toContain('onDiff: dev.onDiff');
+    expect(script).toContain('dev.dispose();');
     expect(script).toContain('delete globalThis.__MIGA__;');
+    expect(script).not.toContain('pinBaseline');
+    expect(script).not.toContain('clearBaseline');
   });
 
   it('escapes all < characters so </script> and <!-- <script> breakouts are impossible', () => {

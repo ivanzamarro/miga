@@ -1,6 +1,6 @@
 {
   "name": "miga-ui",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "See what changed: visual and semantic DOM diff overlay during frontend development.",
   "license": "MIT",
   "author": "Ivan Zamarro",
@@ -22,7 +22,9 @@
     "overlay",
     "shadow-dom",
     "css-diff",
-    "frontend"
+    "frontend",
+    "ai-agents",
+    "coding-agents"
   ],
   "publishConfig": {
     "access": "public"
@@ -30,24 +32,28 @@
   "type": "module",
   "sideEffects": false,
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=20.19.0"
   },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./core": {
       "types": "./dist/core/index.d.ts",
-      "import": "./dist/core/index.js"
+      "import": "./dist/core/index.js",
+      "default": "./dist/core/index.js"
     },
     "./vite": {
       "types": "./dist/adapters/vite.d.ts",
-      "import": "./dist/adapters/vite.js"
+      "import": "./dist/adapters/vite.js",
+      "default": "./dist/adapters/vite.js"
     },
     "./webpack": {
       "types": "./dist/adapters/webpack.d.ts",
-      "import": "./dist/adapters/webpack.js"
+      "import": "./dist/adapters/webpack.js",
+      "default": "./dist/adapters/webpack.js"
     }
   },
   "files": [
@@ -62,8 +68,8 @@
     "typecheck": "tsc --noEmit",
     "test": "NODE_OPTIONS=\"--import $PWD/scripts/offline.mjs\" vitest run",
     "test:unit": "NODE_OPTIONS=\"--import $PWD/scripts/offline.mjs\" vitest run tests/unit",
-    "test:browser": "playwright test",
-    "build": "vite build && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "test:browser": "pnpm run build && playwright test",
+    "build": "vite build && tsc -p tsconfig.build.json --emitDeclarationOnly && node scripts/fix-dts-extensions.ts",
     "build:site": "vite build --config vite.site.config.ts",
     "dev:site": "vite --config vite.site.config.ts",
     "benchmark": "node scripts/benchmark.ts",

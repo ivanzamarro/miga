@@ -304,6 +304,15 @@ export function mountCrumbCharacter(
     moodLocked = false;
     lastActivity = time;
     mobileGestureEndAt = 0;
+    if (reducedQuery.matches) {
+      sequence = [];
+      seqCursor = 0;
+      seqElapsed = 0;
+      const last = beats[beats.length - 1];
+      notifyMood(last?.mood ?? 'idle');
+      ensureRunning();
+      return;
+    }
     sequence = beats;
     seqElapsed = 0;
     seqCursor = 0;
@@ -402,14 +411,18 @@ export function mountCrumbCharacter(
     lookY = dir.y;
     lastActivity = time;
     if (mood === 'idle' || mood === 'sleepy') {
-      notifyMood('curious');
+      startSequence([
+        { at: 0, mood: 'curious', gazeX: dir.x, gazeY: dir.y },
+        { at: 1.8, mood: 'idle', gazeX: 0, gazeY: 0 },
+      ]);
+      return;
     }
     ensureRunning();
   };
 
   // Tactile pointer press-dent + joyful release reaction (works for both desktop click & mobile tap).
   const onPointerDown = (event: PointerEvent): void => {
-    if (!interactive) return;
+    if (!interactive || event.button !== 0) return;
     const rect = rig.svg.getBoundingClientRect();
     dent.angle = Math.atan2(
       event.clientY - (rect.top + rect.height / 2),

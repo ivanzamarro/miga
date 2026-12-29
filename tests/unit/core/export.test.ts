@@ -405,4 +405,38 @@ describe('exportAgentPrompt', () => {
     expect(viewportPrompt).toContain('viewport-changed');
     expect(viewportPrompt).toContain('Font size 20px → 28px');
   });
+
+  it('surfaces settle timeout notices on zero-change and flagged prompts so timed-out captures never look clean', () => {
+    const node = createNode({
+      id: 'n1',
+      migaKey: 'cta',
+      selector: 'button.cta',
+      styles: createStyles({ color: 'rgb(0, 0, 0)' }),
+    });
+    const zeroTimeoutDiff = compareSnapshots(createSnapshot([node]), createSnapshot([node]), {
+      settleReason: 'timeout',
+    });
+    const zeroPrompt = exportAgentPrompt(zeroTimeoutDiff);
+    expect(zeroPrompt).toContain('Notice: settle timed out (DOM may still be changing).');
+    expect(zeroPrompt).toContain('No observable DOM changes detected.');
+
+    const changedNode = createNode({
+      id: 'n1',
+      migaKey: 'cta',
+      selector: 'button.cta',
+      styles: createStyles({ color: 'rgb(220, 38, 38)' }),
+    });
+    const flaggedTimeoutDiff = compareSnapshots(
+      createSnapshot([node]),
+      createSnapshot([changedNode]),
+      { settleReason: 'timeout' },
+    );
+    const group = groupDiffForReview(flaggedTimeoutDiff).primary[0];
+    expect(group).toBeDefined();
+    const flaggedPrompt = exportAgentPrompt(flaggedTimeoutDiff, {
+      flaggedGroupIds: new Set(group ? [group.id] : []),
+    });
+    expect(flaggedPrompt).toContain('## Flagged UI changes to review / revert');
+    expect(flaggedPrompt).toContain('Notice: settle timed out (DOM may still be changing).');
+  });
 });

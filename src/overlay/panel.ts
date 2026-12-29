@@ -181,6 +181,9 @@ function buildNotices(diff: Diff | null): readonly string[] {
       `Incomparable diff (${diff.incomparableReason ?? 'unknown'}): removed ghosts hidden.`,
     );
   }
+  if (diff.settleReason === 'timeout') {
+    notices.push('Settle timed out: DOM may still be changing.');
+  }
   const beforeTrunc = formatTruncationNotice('Before', diff.beforeTruncation);
   const afterTrunc = formatTruncationNotice('After', diff.afterTruncation);
   if (beforeTrunc !== null) {
@@ -406,17 +409,29 @@ function renderDetailPane(
   );
 }
 
-interface FocusedListTarget {
-  readonly kind: 'row' | 'flag';
-  readonly groupId: string;
+interface FocusedDrawerTarget {
+  readonly kind: 'row' | 'flag' | 'detail-flag' | 'chip' | 'shift';
+  readonly key: string;
 }
 
-function getFocusedListTarget(root: HTMLElement, listEl: HTMLElement): FocusedListTarget | null {
+function getFocusedDrawerTarget(
+  root: HTMLElement,
+  drawer: HTMLElement,
+): FocusedDrawerTarget | null {
   const rootNode = root.getRootNode();
   const activeEl =
     'activeElement' in rootNode ? (rootNode as ShadowRoot | Document).activeElement : null;
-  if (!(activeEl instanceof HTMLElement) || !listEl.contains(activeEl)) {
+  if (!(activeEl instanceof HTMLElement) || !drawer.contains(activeEl)) {
     return null;
+  }
+  if (activeEl.classList.contains('miga-chip')) {
+    return { kind: 'chip', key: activeEl.dataset.kind ?? 'all' };
+  }
+  if (activeEl.classList.contains('miga-shift-toggle')) {
+    return { kind: 'shift', key: activeEl.dataset.clusterId ?? '' };
+  }
+  if (activeEl.classList.contains('miga-flag-btn') && activeEl.dataset.groupId === undefined) {
+    return { kind: 'detail-flag', key: '' };
   }
   const groupId = activeEl.dataset.groupId;
   if (groupId === undefined) {
@@ -424,29 +439,58 @@ function getFocusedListTarget(root: HTMLElement, listEl: HTMLElement): FocusedLi
   }
   return {
     kind: activeEl.classList.contains('miga-flag-btn') ? 'flag' : 'row',
-    groupId,
+    key: groupId,
   };
 }
 
-function restoreListFocus(
-  listEl: HTMLElement,
-  target: FocusedListTarget | null,
+function focusMatchingButton(
+  drawer: HTMLElement,
+  selector: string,
+  predicate: (btn: HTMLButtonElement) => boolean,
+): boolean {
+  for (const btn of drawer.querySelectorAll<HTMLButtonElement>(selector)) {
+    if (predicate(btn)) {
+      btn.focus({ preventScroll: true });
+      return true;
+    }
+  }
+  return false;
+}
+
+function restoreDrawerFocus(
+  drawer: HTMLElement,
+  target: FocusedDrawerTarget | null,
   selectedGroupId: string | null,
 ): void {
   if (target === null) {
     return;
   }
-  const selector = target.kind === 'flag' ? '.miga-flag-btn' : '.miga-row';
-  const buttons = listEl.querySelectorAll<HTMLButtonElement>(selector);
-  for (const btn of buttons) {
-    if (btn.dataset.groupId === target.groupId) {
-      btn.focus({ preventScroll: true });
-      return;
+  if (target.kind === 'chip') {
+    if (
+      !focusMatchingButton(drawer, '.miga-chip', (c) => (c.dataset.kind ?? 'all') === target.key)
+    ) {
+      drawer.querySelector<HTMLButtonElement>('.miga-chip')?.focus({ preventScroll: true });
     }
+    return;
   }
-  if (selectedGroupId !== null) {
-    const selectedRow = listEl.querySelector<HTMLButtonElement>('.miga-row[aria-selected="true"]');
-    selectedRow?.focus({ preventScroll: true });
+  if (target.kind === 'shift') {
+    focusMatchingButton(drawer, '.miga-shift-toggle', (t) => t.dataset.clusterId === target.key);
+    return;
+  }
+  if (target.kind === 'detail-flag') {
+    drawer.querySelector<HTMLButtonElement>('.miga-detail .miga-flag-btn')?.focus({
+      preventScroll: true,
+    });
+    return;
+  }
+  const selector = target.kind === 'flag' ? '.miga-list .miga-flag-btn' : '.miga-list .miga-row';
+  if (
+    !focusMatchingButton(drawer, selector, (b) => b.dataset.groupId === target.key) &&
+    selectedGroupId !== null
+  ) {
+    drawer
+      .querySelector<HTMLButtonElement>('.miga-list .miga-row[aria-selected="true"]')
+      ?.focus({ preventScroll: true });
   }
 }
 
@@ -550,7 +594,7 @@ function attachDrawerInteractions(
   };
 
   const startSession = (event: PointerEvent, mode: ResizeMode, target: HTMLElement): void => {
-    if (win === null || event.button !== 0) {
+    if (win === null || event.button !== 0 || win.innerWidth <= 640) {
       return;
     }
     if (
@@ -624,11 +668,37 @@ function attachDrawerInteractions(
     }
   };
 
+  const clampFloatingToViewport = (): void => {
+    if (win === null || !drawer.classList.contains('miga-drawer-floating')) {
+      return;
+    }
+    if (win.innerWidth <= 640) {
+      drawer.classList.remove('miga-drawer-floating');
+      drawer.style.right = '';
+      drawer.style.bottom = '';
+      drawer.style.width = '';
+      drawer.style.maxHeight = '';
+      return;
+    }
+    const maxWidth = Math.max(MIN_DRAWER_WIDTH, Math.min(MAX_DRAWER_WIDTH, win.innerWidth - 16));
+    const currentWidth = clamp(drawer.getBoundingClientRect().width, MIN_DRAWER_WIDTH, maxWidth);
+    const currentRight = Number.parseFloat(drawer.style.right) || VIEWPORT_MARGIN;
+    const currentBottom = Number.parseFloat(drawer.style.bottom) || VIEWPORT_MARGIN;
+    const maxRight = Math.max(VIEWPORT_MARGIN, win.innerWidth - currentWidth - VIEWPORT_MARGIN);
+    const maxBottom = Math.max(VIEWPORT_MARGIN, win.innerHeight - 80);
+    drawer.style.width = `${Math.round(currentWidth)}px`;
+    drawer.style.right = `${Math.round(clamp(currentRight, VIEWPORT_MARGIN, maxRight))}px`;
+    drawer.style.bottom = `${Math.round(clamp(currentBottom, VIEWPORT_MARGIN, maxBottom))}px`;
+  };
+
   const onHeaderDown = (event: PointerEvent): void => startSession(event, 'drag', header);
   header.addEventListener('pointerdown', onHeaderDown);
   header.addEventListener('pointermove', onMove);
   header.addEventListener('pointerup', endSession);
   header.addEventListener('pointercancel', endSession);
+  header.addEventListener('lostpointercapture', endSession);
+  win?.addEventListener('resize', clampFloatingToViewport, { passive: true });
+  win?.addEventListener('pointerup', endSession);
 
   const handleCleanups: (() => void)[] = [];
   for (const { el, mode } of handles) {
@@ -637,11 +707,13 @@ function attachDrawerInteractions(
     el.addEventListener('pointermove', onMove);
     el.addEventListener('pointerup', endSession);
     el.addEventListener('pointercancel', endSession);
+    el.addEventListener('lostpointercapture', endSession);
     handleCleanups.push(() => {
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerup', endSession);
       el.removeEventListener('pointercancel', endSession);
+      el.removeEventListener('lostpointercapture', endSession);
     });
   }
 
@@ -651,6 +723,9 @@ function attachDrawerInteractions(
     header.removeEventListener('pointermove', onMove);
     header.removeEventListener('pointerup', endSession);
     header.removeEventListener('pointercancel', endSession);
+    header.removeEventListener('lostpointercapture', endSession);
+    win?.removeEventListener('resize', clampFloatingToViewport);
+    win?.removeEventListener('pointerup', endSession);
     for (const cleanup of handleCleanups) {
       cleanup();
     }
@@ -909,6 +984,7 @@ export function createInspectorPanel(doc: Document, callbacks: PanelCallbacks): 
     const expanded = expandedClusters.has(cluster.id);
     const wrap = createEl(doc, 'div', 'miga-shift-group');
     const toggle = createBtn(doc, 'miga-shift-toggle', `${expanded ? '▾' : '▸'} ${cluster.label}`);
+    toggle.dataset.clusterId = cluster.id;
     toggle.setAttribute('aria-expanded', String(expanded));
     toggle.addEventListener('click', () => {
       if (expandedClusters.has(cluster.id)) {
@@ -941,7 +1017,6 @@ export function createInspectorPanel(doc: Document, callbacks: PanelCallbacks): 
   };
 
   const updateList = (state: PanelViewState): void => {
-    const focused = getFocusedListTarget(root, listEl);
     listEl.replaceChildren();
     const comparable = state.diff?.comparable ?? true;
     const grouped = state.grouped;
@@ -976,7 +1051,6 @@ export function createInspectorPanel(doc: Document, callbacks: PanelCallbacks): 
       );
     }
     visibleOptions = optionsCollector;
-    restoreListFocus(listEl, focused, state.selectedGroupId);
   };
 
   const updatePillAndHeader = (state: PanelViewState): void => {
@@ -1048,6 +1122,7 @@ export function createInspectorPanel(doc: Document, callbacks: PanelCallbacks): 
   drawer.addEventListener('keydown', onDrawerKeyDown);
 
   const update = (state: PanelViewState): void => {
+    const focused = state.open ? getFocusedDrawerTarget(root, drawer) : null;
     lastState = state;
     currentSelectedGroupId = state.selectedGroupId;
     currentFlaggedCount = state.flaggedGroupIds.size;
@@ -1078,6 +1153,9 @@ export function createInspectorPanel(doc: Document, callbacks: PanelCallbacks): 
       },
       callbacks.onCopyJson,
     );
+    if (state.open) {
+      restoreDrawerFocus(drawer, focused, state.selectedGroupId);
+    }
 
     if (!copyTimers.has('agent')) {
       copyAgentBtn.textContent = formatAgentCtaLabel(currentFlaggedCount);

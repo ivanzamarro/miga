@@ -668,15 +668,18 @@ Unflagged: 2 other changed elements omitted.</code></pre>
                 </li>
                 <li>
                   <strong>Single browser call.</strong> Using Playwright, Chrome DevTools MCP, or
-                  Orca Browser, the agent reads <code>getLastReport()</code> and
-                  <code>getLastPrompt()</code> in one <code>eval</code>—no daemons or custom MCP
-                  servers.
+                  Orca Browser, the agent reads <code>getStatus()</code> plus
+                  <code>getLastPrompt()</code>, <code>getBaselinePrompt()</code>, and
+                  <code>getCumulativePrompt()</code> in one <code>eval</code>—no daemons or custom
+                  MCP servers.
                 </li>
                 <li>
                   <strong>Fail-closed guardrails.</strong> The bundled
                   <code>skills/miga/SKILL.md</code> instructs agents to report
-                  <em>unverified by Miga</em> whenever <code>comparable === false</code>
-                  (<code>full-reload</code> or <code>viewport-changed</code>) and never over-claim
+                  <em>unverified or incomplete in Miga</em> whenever a reference is
+                  <code>null</code>, <code>comparable === false</code>,
+                  <code>continuityBroken === true</code>, <code>settleReason === 'timeout'</code>,
+                  or <code>truncated === true</code>—and never over-claim
                   <em>"visually verified"</em>.
                 </li>
               </ol>
@@ -714,10 +717,16 @@ Unflagged: 2 other changed elements omitted.</code></pre>
                     Copy
                   </button>
                 </div>
-                <pre class="doc-code-pre"><code id="agent-snippet-code">(() => ({
-  report: globalThis.__MIGA__?.getLastReport() ?? null,
-  prompt: globalThis.__MIGA__?.getLastPrompt() ?? null,
-}))()</code></pre>
+                <pre class="doc-code-pre"><code id="agent-snippet-code">(() => {
+  const m = globalThis.__MIGA__;
+  if (!m) return null;
+  return {
+    status: m.getStatus(),
+    latest: m.getLastPrompt(),
+    baseline: m.getBaselinePrompt(),
+    cumulative: m.getCumulativePrompt(),
+  };
+})()</code></pre>
               </div>
               <p class="doc-caption">
                 <code>miga-ui</code> ships <code>skills/miga/SKILL.md</code> directly inside the
@@ -734,38 +743,41 @@ Unflagged: 2 other changed elements omitted.</code></pre>
                 </div>
                 <dl class="agent-contract-list">
                   <div class="agent-contract-row">
-                    <dt><code>getLastReport()</code></dt>
+                    <dt><code>getLast*()</code></dt>
                     <dd>
-                      Redacted JSON diff (<code>schemaVersion: 1</code>, <code>comparable</code>,
-                      <code>settleReason</code>, <code>summary</code>, <code>changes</code>) or
-                      <code>null</code>.
+                      Latest settled HMR tick (<code>getLastReport()</code> JSON +
+                      <code>getLastPrompt()</code> Markdown) or <code>null</code>.
                     </dd>
                   </div>
                   <div class="agent-contract-row">
-                    <dt><code>getLastPrompt()</code></dt>
+                    <dt><code>getBaseline*()</code></dt>
                     <dd>
-                      Compact Markdown summary grouped by element for direct agent inspection, or
-                      <code>null</code>.
+                      Cumulative diff from the human-pinned baseline, or <code>null</code> (zero
+                      implicit fallbacks).
                     </dd>
                   </div>
                   <div class="agent-contract-row">
-                    <dt>Observability</dt>
+                    <dt><code>getCumulative*()</code></dt>
                     <dd>
-                      DOM geometry + 12 whitelisted computed styles. Never guesses
-                      <code>z-index</code> overlap, <code>overflow</code> clipping, or text typos.
+                      Cumulative diff from initial tab load (independent of history rotation; may
+                      include pre-task edits).
                     </dd>
                   </div>
                   <div class="agent-contract-row">
-                    <dt>Isolation</dt>
+                    <dt><code>getStatus()</code></dt>
                     <dd>
-                      <code>Object.freeze</code>, zero Shadow DOM scraping, zero access to agent
-                      chain-of-thought, inputs, or free text.
+                      Origin, comparability, <code>settleReason</code>, truncation, and
+                      <code>continuityBroken</code>. Always fails closed on
+                      <code>full-reload</code>, <code>viewport-changed</code>, or
+                      <code>timeout</code>.
                     </dd>
                   </div>
                 </dl>
               </div>
               <p class="doc-caption">
-                When <code>comparable === true</code> and <code>summary.total === 0</code>, the
+                When a reference has <code>comparable === true</code>,
+                <code>settleReason !== 'timeout'</code>, <code>!truncated</code>,
+                <code>!status.continuityBroken</code>, and <code>summary.total === 0</code>, the
                 skill guides agents to report <em>"no unexpected geometry or whitelisted style
                 drift detected"</em>—staying strictly honest about what Miga can observe.
               </p>
@@ -825,12 +837,12 @@ Unflagged: 2 other changed elements omitted.</code></pre>
                 <dd class="metric-val">4.10 ms</dd>
               </div>
               <div class="metric-item">
-                <dt class="metric-lbl">gzip full library with Shadow DOM overlay</dt>
-                <dd class="metric-val">16.1 kB</dd>
+                <dt class="metric-lbl">gzip pure core / full browser library (incl. shared chunk)</dt>
+                <dd class="metric-val">6.65 / 23.9 kB</dd>
               </div>
               <div class="metric-item">
                 <dt class="metric-lbl">gzip Vite / Webpack 5 dev-only adapters</dt>
-                <dd class="metric-val">1.15 / 1.57 kB</dd>
+                <dd class="metric-val">1.13 / 1.54 kB</dd>
               </div>
               <div class="metric-item">
                 <dt class="metric-lbl">runtime dependencies, SSR-safe ESM</dt>

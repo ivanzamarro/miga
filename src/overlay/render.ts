@@ -188,6 +188,18 @@ function createBoxElement(
   return el;
 }
 
+function isRectInViewport(rect: Rect, viewportWidth: number, viewportHeight: number): boolean {
+  if (viewportWidth <= 0 || viewportHeight <= 0) {
+    return true;
+  }
+  return (
+    rect.x + rect.width > 0 &&
+    rect.y + rect.height > 0 &&
+    rect.x < viewportWidth &&
+    rect.y < viewportHeight
+  );
+}
+
 function createBadgeElement(
   doc: Document,
   change: Change,
@@ -287,6 +299,24 @@ function buildMoveArrow(
   return group;
 }
 
+function maybeAppendBadge(
+  doc: Document,
+  layer: HTMLElement,
+  change: Change,
+  primaryRect: Rect,
+  state: RenderMarksState,
+  selected: boolean,
+  placedBadges: Rect[],
+): void {
+  if (!isRectInViewport(primaryRect, state.viewportWidth, state.viewportHeight)) {
+    return;
+  }
+  const badge = createBadgeElement(doc, change, primaryRect, state, selected, placedBadges);
+  if (badge !== null) {
+    layer.append(badge);
+  }
+}
+
 function renderSingleChange(
   doc: Document,
   layer: HTMLElement,
@@ -327,10 +357,7 @@ function renderSingleChange(
     ? `miga-box miga-box-${change.kind} miga-box-selected`
     : `miga-box miga-box-${change.kind}`;
   layer.append(createBoxElement(doc, primaryRect, boxClass, change.id));
-  const badge = createBadgeElement(doc, change, primaryRect, state, selected, placedBadges);
-  if (badge !== null) {
-    layer.append(badge);
-  }
+  maybeAppendBadge(doc, layer, change, primaryRect, state, selected, placedBadges);
 }
 
 export function renderMarksLayer(

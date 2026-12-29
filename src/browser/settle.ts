@@ -13,6 +13,9 @@ export interface SettleHandle {
 
 export interface MutationRecordLike {
   readonly target: Node;
+  readonly type?: string;
+  readonly addedNodes?: ArrayLike<Node>;
+  readonly removedNodes?: ArrayLike<Node>;
 }
 
 export interface MutationObserverHandle {
@@ -135,14 +138,49 @@ function isIgnoredTarget(target: Node, ignoreSelectors: readonly string[]): bool
   return false;
 }
 
+function areAllNodesIgnored(
+  nodes: ArrayLike<Node> | undefined,
+  ignoreSelectors: readonly string[],
+): boolean {
+  if (nodes === undefined || nodes.length === 0) {
+    return true;
+  }
+  for (let i = 0; i < nodes.length; i += 1) {
+    const node = nodes[i];
+    if (node !== undefined && !isIgnoredTarget(node, ignoreSelectors)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isIgnoredChildListMutation(
+  record: MutationRecordLike,
+  ignoreSelectors: readonly string[],
+): boolean {
+  const addedCount = record.addedNodes?.length ?? 0;
+  const removedCount = record.removedNodes?.length ?? 0;
+  if (addedCount === 0 && removedCount === 0) {
+    return false;
+  }
+  return (
+    areAllNodesIgnored(record.addedNodes, ignoreSelectors) &&
+    areAllNodesIgnored(record.removedNodes, ignoreSelectors)
+  );
+}
+
 function hasRelevantMutation(
   records: readonly MutationRecordLike[],
   ignoreSelectors: readonly string[],
 ): boolean {
   for (const record of records) {
-    if (!isIgnoredTarget(record.target, ignoreSelectors)) {
-      return true;
+    if (isIgnoredTarget(record.target, ignoreSelectors)) {
+      continue;
     }
+    if (isIgnoredChildListMutation(record, ignoreSelectors)) {
+      continue;
+    }
+    return true;
   }
   return false;
 }
@@ -222,6 +260,9 @@ export function waitForSettle(root: Element, options?: SettleOptions): SettleHan
       timeoutTimerId = null;
       finish('timeout');
     }, timeoutMs);
+    if (done) {
+      return;
+    }
     rafId = scheduler.requestAnimationFrame(() => {
       rafId = null;
       if (done) {

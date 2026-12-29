@@ -163,6 +163,44 @@ export interface MigaInstance {
   dispose(): void;
 }
 
+export type DevReferenceOrigin = 'latest-hmr' | 'pinned-baseline' | 'session-start';
+
+export interface DevReferenceStatus {
+  readonly available: boolean;
+  readonly origin: DevReferenceOrigin;
+  readonly comparable: boolean;
+  readonly settleReason: SettleReason | null;
+  readonly incomparableReason: IncomparableReason | null;
+  readonly truncated: boolean;
+}
+
+export interface MigaDevStatus {
+  readonly historyCount: number;
+  readonly hasSessionBaseline: boolean;
+  readonly hasPinnedBaseline: boolean;
+  readonly continuityBroken: boolean;
+  readonly latest: DevReferenceStatus;
+  readonly baseline: DevReferenceStatus;
+  readonly cumulative: DevReferenceStatus;
+}
+
+export interface MigaDevHook {
+  readonly getLastReport: () => ExportReport | null;
+  readonly getLastPrompt: () => string | null;
+  readonly getBaselineReport: () => ExportReport | null;
+  readonly getBaselinePrompt: () => string | null;
+  readonly getCumulativeReport: () => ExportReport | null;
+  readonly getCumulativePrompt: () => string | null;
+  readonly getStatus: () => MigaDevStatus;
+}
+
+export interface MigaDevHookController {
+  readonly hook: Readonly<MigaDevHook>;
+  onSessionBaseline(snapshot: Snapshot): void;
+  onDiff(diff: Diff, after?: Snapshot): void;
+  dispose(): void;
+}
+
 interface SnapshotPair {
   readonly before: Snapshot;
   readonly after: Snapshot;
@@ -262,10 +300,28 @@ export function createMiga(options?: MigaOptions): MigaInstance {
   const nodeRefTracker = createNodeRefTracker();
   const activeSettles = new Set<SettleHandle>();
   const diffPairs = new WeakMap<Diff, SnapshotPair>();
+  let brokenSnapshots = new WeakSet<Snapshot>();
   let history = createEditHistory(options?.maxHistory ?? 10);
   let comparingToBaseline = false;
   let overlay: OverlayController | null = null;
   let disposed = false;
+
+  const markReloadSnapshots = (): void => {
+    if (history.pinnedBaseline !== null) {
+      brokenSnapshots.add(history.pinnedBaseline);
+    }
+    for (const entry of history.entries) {
+      brokenSnapshots.add(entry.before);
+      brokenSnapshots.add(entry.after);
+    }
+  };
+
+  const resolveBaselineSettleReason = (latest: EditHistoryEntry): SettleReason => {
+    if (history.pinnedBaseline !== null && brokenSnapshots.has(history.pinnedBaseline)) {
+      return 'full-reload';
+    }
+    return latest.diff.settleReason;
+  };
 
   const showHistoryView = (): void => {
     if (disposed || overlay === null) {
@@ -276,7 +332,7 @@ export function createMiga(options?: MigaOptions): MigaInstance {
       const baselineDiff = compareSnapshots(
         history.pinnedBaseline,
         latest.after,
-        buildDiffOptions(options),
+        buildDiffOptions(options, { settleReason: resolveBaselineSettleReason(latest) }),
       );
       overlay.show(baselineDiff, { history: toPanelHistoryState(history, true) });
       return;
@@ -345,19 +401,27 @@ export function createMiga(options?: MigaOptions): MigaInstance {
         return;
       }
       const pair = diffPairs.get(diff);
-      if (pair !== undefined && getCurrentHistoryEntry(history)?.diff !== diff) {
+      if (pair !== undefined && !history.entries.some((entry) => entry.diff === diff)) {
         history = pushEditHistory(history, pair.before, pair.after, diff);
+      }
+      if (diff.settleReason === 'full-reload') {
+        markReloadSnapshots();
       }
       const ctrl = ensureOverlay();
       if (ctrl === null) {
         return;
       }
       const latest = history.entries[history.entries.length - 1] ?? null;
-      if (comparingToBaseline && history.pinnedBaseline !== null && latest !== null) {
+      if (
+        pair !== undefined &&
+        comparingToBaseline &&
+        history.pinnedBaseline !== null &&
+        latest !== null
+      ) {
         const baselineDiff = compareSnapshots(
           history.pinnedBaseline,
           latest.after,
-          buildDiffOptions(options),
+          buildDiffOptions(options, { settleReason: resolveBaselineSettleReason(latest) }),
         );
         ctrl.show(baselineDiff, { history: toPanelHistoryState(history, true) });
         return;
@@ -444,7 +508,183 @@ export function createMiga(options?: MigaOptions): MigaInstance {
       overlay?.dispose();
       overlay = null;
       history = createEditHistory(options?.maxHistory ?? 10);
+      brokenSnapshots = new WeakSet<Snapshot>();
       comparingToBaseline = false;
+    },
+  };
+}
+
+function toReferenceStatus(origin: DevReferenceOrigin, diff: Diff | null): DevReferenceStatus {
+  if (diff === null) {
+    return {
+      available: false,
+      origin,
+      comparable: false,
+      settleReason: null,
+      incomparableReason: null,
+      truncated: false,
+    };
+  }
+  return {
+    available: true,
+    origin,
+    comparable: diff.comparable,
+    settleReason: diff.settleReason,
+    incomparableReason: diff.incomparableReason,
+    truncated: diff.beforeTruncation.truncated || diff.afterTruncation.truncated,
+  };
+}
+
+interface CachedBaselineDiff {
+  readonly baseline: Snapshot;
+  readonly after: Snapshot;
+  readonly settleReason: SettleReason;
+  readonly diff: Diff;
+}
+
+function recordBrokenSnapshots(
+  target: WeakSet<Snapshot>,
+  sessionBaseline: Snapshot | null,
+  lastAfter: Snapshot | null,
+  history: EditHistoryState,
+): void {
+  if (sessionBaseline !== null) {
+    target.add(sessionBaseline);
+  }
+  if (lastAfter !== null) {
+    target.add(lastAfter);
+  }
+  if (history.pinnedBaseline !== null) {
+    target.add(history.pinnedBaseline);
+  }
+  for (const entry of history.entries) {
+    target.add(entry.before);
+    target.add(entry.after);
+  }
+}
+
+export function createDevHook(miga: MigaInstance): MigaDevHookController {
+  let sessionBaseline: Snapshot | null = null;
+  let lastDiff: Diff | null = null;
+  let lastAfter: Snapshot | null = null;
+  let continuityBroken = false;
+  let brokenSnapshots = new WeakSet<Snapshot>();
+  let pinnedCache: CachedBaselineDiff | null = null;
+  let cumulativeCache: CachedBaselineDiff | null = null;
+  let disposed = false;
+
+  const resolveAfter = (): Snapshot | null => {
+    if (lastAfter !== null) {
+      return lastAfter;
+    }
+    const entries = miga.getHistory().entries;
+    const latestEntry = entries[entries.length - 1];
+    return latestEntry !== undefined && latestEntry.diff === lastDiff ? latestEntry.after : null;
+  };
+
+  const compareFromBaseline = (
+    baseline: Snapshot | null,
+    broken: boolean,
+    cache: CachedBaselineDiff | null,
+  ): CachedBaselineDiff | null => {
+    if (disposed || baseline === null || lastDiff === null) {
+      return null;
+    }
+    const after = resolveAfter();
+    if (after === null) {
+      return null;
+    }
+    const settleReason: SettleReason = broken ? 'full-reload' : lastDiff.settleReason;
+    if (
+      cache !== null &&
+      cache.baseline === baseline &&
+      cache.after === after &&
+      cache.settleReason === settleReason
+    ) {
+      return cache;
+    }
+    return {
+      baseline,
+      after,
+      settleReason,
+      diff: miga.compare(baseline, after, { settleReason }),
+    };
+  };
+
+  const getPinnedDiff = (): Diff | null => {
+    const pinned = miga.getHistory().pinnedBaseline;
+    const pinnedBroken = continuityBroken && pinned !== null && brokenSnapshots.has(pinned);
+    pinnedCache = compareFromBaseline(pinned, pinnedBroken, pinnedCache);
+    return pinnedCache?.diff ?? null;
+  };
+
+  const getCumulativeDiff = (): Diff | null => {
+    cumulativeCache = compareFromBaseline(sessionBaseline, continuityBroken, cumulativeCache);
+    return cumulativeCache?.diff ?? null;
+  };
+
+  const hook: Readonly<MigaDevHook> = Object.freeze({
+    getLastReport: () => (!disposed && lastDiff !== null ? miga.export(lastDiff) : null),
+    getLastPrompt: () => (!disposed && lastDiff !== null ? miga.exportAgentPrompt(lastDiff) : null),
+    getBaselineReport: () => {
+      const diff = getPinnedDiff();
+      return diff !== null ? miga.export(diff) : null;
+    },
+    getBaselinePrompt: () => {
+      const diff = getPinnedDiff();
+      return diff !== null ? miga.exportAgentPrompt(diff) : null;
+    },
+    getCumulativeReport: () => {
+      const diff = getCumulativeDiff();
+      return diff !== null ? miga.export(diff) : null;
+    },
+    getCumulativePrompt: () => {
+      const diff = getCumulativeDiff();
+      return diff !== null ? miga.exportAgentPrompt(diff) : null;
+    },
+    getStatus: (): MigaDevStatus => {
+      const history = miga.getHistory();
+      const latest = !disposed ? lastDiff : null;
+      return {
+        historyCount: disposed ? 0 : history.entries.length,
+        hasSessionBaseline: !disposed && sessionBaseline !== null,
+        hasPinnedBaseline: !disposed && history.pinnedBaseline !== null,
+        continuityBroken: !disposed && continuityBroken,
+        latest: toReferenceStatus('latest-hmr', latest),
+        baseline: toReferenceStatus('pinned-baseline', getPinnedDiff()),
+        cumulative: toReferenceStatus('session-start', getCumulativeDiff()),
+      };
+    },
+  });
+
+  return {
+    hook,
+    onSessionBaseline(snapshot: Snapshot): void {
+      if (disposed || sessionBaseline !== null || continuityBroken) {
+        return;
+      }
+      sessionBaseline = snapshot;
+    },
+    onDiff(diff: Diff, after?: Snapshot): void {
+      if (disposed) {
+        return;
+      }
+      lastDiff = diff;
+      lastAfter = after ?? null;
+      if (diff.settleReason === 'full-reload') {
+        continuityBroken = true;
+        recordBrokenSnapshots(brokenSnapshots, sessionBaseline, lastAfter, miga.getHistory());
+      }
+    },
+    dispose(): void {
+      disposed = true;
+      sessionBaseline = null;
+      lastDiff = null;
+      lastAfter = null;
+      continuityBroken = false;
+      brokenSnapshots = new WeakSet<Snapshot>();
+      pinnedCache = null;
+      cumulativeCache = null;
     },
   };
 }

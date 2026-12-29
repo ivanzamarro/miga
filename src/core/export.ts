@@ -177,6 +177,7 @@ function formatIncomparableAgentPrompt(
   diff: Diff,
   primary: readonly ElementDiffGroup[],
   truncationNotice: string | null,
+  flaggedIds: ReadonlySet<string>,
 ): string {
   const reason = diff.incomparableReason ?? 'unknown';
   const lines = [
@@ -186,21 +187,37 @@ function formatIncomparableAgentPrompt(
   if (truncationNotice !== null) {
     lines.push(truncationNotice);
   }
-  for (const group of primary) {
+  const visible = primary.filter((group) => group.primaryKind !== 'removed');
+  const flagged = flaggedIds.size > 0 ? visible.filter((group) => flaggedIds.has(group.id)) : [];
+  const items = flagged.length > 0 ? flagged : visible;
+  for (const group of items) {
     lines.push(formatAgentGroupBullet(group));
   }
+  if (flagged.length > 0 && visible.length > flagged.length) {
+    lines.push(
+      `Unflagged: ${formatPlural(visible.length - flagged.length, 'other changed element')} omitted.`,
+    );
+  }
   return lines.join('\n');
+}
+
+function formatPromptNotices(diff: Diff, truncationNotice: string | null): readonly string[] {
+  const notices: string[] = [];
+  if (diff.settleReason === 'timeout') {
+    notices.push('Notice: settle timed out (DOM may still be changing).');
+  }
+  if (truncationNotice !== null) {
+    notices.push(truncationNotice);
+  }
+  return notices;
 }
 
 function formatFlaggedAgentPrompt(
   flaggedGroups: readonly ElementDiffGroup[],
   totalElements: number,
-  truncationNotice: string | null,
+  notices: readonly string[],
 ): string {
-  const lines = ['## Flagged UI changes to review / revert'];
-  if (truncationNotice !== null) {
-    lines.push(truncationNotice);
-  }
+  const lines = ['## Flagged UI changes to review / revert', ...notices];
   for (const group of flaggedGroups) {
     lines.push(formatAgentGroupBullet(group));
   }
@@ -214,10 +231,11 @@ function formatFlaggedAgentPrompt(
 export function exportAgentPrompt(diff: Diff, options?: AgentPromptOptions): string {
   const truncationNotice = formatTruncationNotice(diff);
   const grouped = groupDiffForReview(diff);
-  if (!diff.comparable) {
-    return formatIncomparableAgentPrompt(diff, grouped.primary, truncationNotice);
-  }
   const flaggedIds = toIdSet(options?.flaggedGroupIds);
+  if (!diff.comparable) {
+    return formatIncomparableAgentPrompt(diff, grouped.primary, truncationNotice, flaggedIds);
+  }
+  const notices = formatPromptNotices(diff, truncationNotice);
   if (flaggedIds.size > 0) {
     const allGroups = [
       ...grouped.primary,
@@ -225,13 +243,13 @@ export function exportAgentPrompt(diff: Diff, options?: AgentPromptOptions): str
     ];
     const flaggedGroups = allGroups.filter((group) => flaggedIds.has(group.id));
     if (flaggedGroups.length > 0) {
-      return formatFlaggedAgentPrompt(flaggedGroups, grouped.totalElements, truncationNotice);
+      return formatFlaggedAgentPrompt(flaggedGroups, grouped.totalElements, notices);
     }
   }
-  const lines = [`## Observed UI changes (${formatPlural(grouped.totalElements, 'element')})`];
-  if (truncationNotice !== null) {
-    lines.push(truncationNotice);
-  }
+  const lines = [
+    `## Observed UI changes (${formatPlural(grouped.totalElements, 'element')})`,
+    ...notices,
+  ];
   if (grouped.totalElements === 0) {
     lines.push('No observable DOM changes detected.');
     return lines.join('\n');

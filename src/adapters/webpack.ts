@@ -23,7 +23,8 @@ export interface AttachWebpackOptions {
   readonly timeoutMs?: number;
   readonly geometryTolerancePx?: number;
   readonly viewportTolerancePx?: number;
-  readonly onDiff?: (diff: Diff) => void;
+  readonly onSessionBaseline?: (snapshot: Snapshot) => void;
+  readonly onDiff?: (diff: Diff, after?: Snapshot) => void;
 }
 
 export function isWebpackHotLike(value: unknown): value is WebpackHotLike {
@@ -80,8 +81,16 @@ export function attachWebpack(
 
   let active = true;
   let sawApply = false;
+  let sessionBaselineSent = false;
   let pendingBefore: Snapshot | null = null;
+  const emitSessionBaselineIfReady = (snapshot: Snapshot | null): void => {
+    if (!sessionBaselineSent && snapshot !== null && snapshot.nodes.length > 0) {
+      sessionBaselineSent = true;
+      options?.onSessionBaseline?.(snapshot);
+    }
+  };
   let lastKnownBaseline: Snapshot | null = captureSafely();
+  emitSessionBaselineIfReady(lastKnownBaseline);
   let activeSettle: SettleHandle | null = null;
   const settleOptions = buildSettleOptions(options);
 
@@ -93,9 +102,9 @@ export function attachWebpack(
     }
   };
 
-  const emitDiff = (diff: Diff): void => {
+  const emitDiff = (diff: Diff, after?: Snapshot): void => {
     miga.show(diff);
-    options?.onDiff?.(diff);
+    options?.onDiff?.(diff, after);
   };
 
   const onPreApply = (): void => {
@@ -105,6 +114,7 @@ export function attachWebpack(
       if (captured !== null) {
         pendingBefore = captured;
         lastKnownBaseline = captured;
+        emitSessionBaselineIfReady(captured);
       }
     }
   };
@@ -136,7 +146,7 @@ export function attachWebpack(
         return;
       }
       lastKnownBaseline = after;
-      emitDiff(miga.compare(resolvedBefore, after, buildDiffOptions(result, options)));
+      emitDiff(miga.compare(resolvedBefore, after, buildDiffOptions(result, options)), after);
     });
   };
 
@@ -149,7 +159,7 @@ export function attachWebpack(
     if (baseline === null) {
       return;
     }
-    emitDiff(miga.compare(baseline, baseline, buildDiffOptions('full-reload', options)));
+    emitDiff(miga.compare(baseline, baseline, buildDiffOptions('full-reload', options)), baseline);
   };
 
   const onStatus = (status: string): void => {
@@ -169,9 +179,13 @@ export function attachWebpack(
       onFullReload();
       return;
     }
-    if (status === 'idle' && sawApply) {
-      sawApply = false;
-      onIdleAfterApply();
+    if (status === 'idle') {
+      if (sawApply) {
+        sawApply = false;
+        onIdleAfterApply();
+      } else {
+        pendingBefore = null;
+      }
     }
   };
 
@@ -279,7 +293,7 @@ function buildPluginBootstrap(options?: MigaWebpackPluginOptions): string {
   }
   const serialized = JSON.stringify(config).replace(/</g, '\\u003c');
   return [
-    "import { createMiga } from 'miga-ui';",
+    "import { createDevHook, createMiga } from 'miga-ui';",
     "import { attachWebpack } from 'miga-ui/webpack';",
     `const cfg = ${serialized};`,
     'const hot = import.meta.webpackHot;',
@@ -290,20 +304,17 @@ function buildPluginBootstrap(options?: MigaWebpackPluginOptions): string {
     "    if (disposed || typeof document === 'undefined') return;",
     '    const root = cfg.rootSelector ? document.querySelector(cfg.rootSelector) : document.body;',
     '    const miga = createMiga({ root, ignore: cfg.ignore, initialOpen: cfg.initialOpen });',
-    '    let lastDiff = null;',
-    '    globalThis.__MIGA__ = Object.freeze({',
-    '      getLastReport: () => (lastDiff ? miga.export(lastDiff) : null),',
-    '      getLastPrompt: () => (lastDiff ? miga.exportAgentPrompt(lastDiff) : null),',
-    '    });',
+    '    const dev = createDevHook(miga);',
+    '    globalThis.__MIGA__ = dev.hook;',
     '    const detach = attachWebpack(miga, hot, {',
     '      quietMs: cfg.quietMs,',
     '      timeoutMs: cfg.timeoutMs,',
-    '      onDiff: (diff) => {',
-    '        lastDiff = diff;',
-    '      },',
+    '      onSessionBaseline: dev.onSessionBaseline,',
+    '      onDiff: dev.onDiff,',
     '    });',
     '    cleanup = () => {',
     '      detach();',
+    '      dev.dispose();',
     '      miga.dispose();',
     '      delete globalThis.__MIGA__;',
     '    };',

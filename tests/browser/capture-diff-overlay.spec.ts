@@ -1069,6 +1069,18 @@ test('steps through bounded edit history without historical ghost marks and togg
   await expect(overlay.locator('.miga-box')).toHaveCount(2);
   await expect(overlay.locator('.miga-list .miga-row')).toHaveCount(2);
   const cumulativeLabels = await overlay.locator('.miga-list .miga-row').allTextContents();
+  await page.evaluate(() => {
+    const miga = window.__migaInstance;
+    const stage = document.getElementById('stage');
+    const cardB = stage?.querySelector<HTMLElement>('[data-miga-key="step-card-b"]') ?? null;
+    if (miga === undefined || cardB === null) throw new Error('missing baseline timeout context');
+    const beforeTimeout = miga.capture();
+    cardB.style.width = '220px';
+    const afterTimeout = miga.capture();
+    miga.show(miga.compare(beforeTimeout, afterTimeout, { settleReason: 'timeout' }));
+  });
+  await expect(overlay.locator('.miga-notices')).toBeVisible();
+  await expect(overlay.locator('.miga-notices')).toContainText('timed out');
   await baselineBtn.click();
   await expect(baselineBtn).toHaveAttribute('aria-pressed', 'false');
   await page.evaluate(() => window.__migaInstance?.dispose());

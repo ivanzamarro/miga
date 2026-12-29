@@ -6,12 +6,7 @@ import { join, resolve } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import { migaVitePlugin } from '@/adapters/vite';
-import type { Diff, ExportReport, MigaInstance } from '@/index';
-
-interface MigaDevHook {
-  getLastReport(): ExportReport | null;
-  getLastPrompt(): string | null;
-}
+import type { Diff, ExportReport, MigaDevHook, MigaInstance } from '@/index';
 
 declare global {
   interface Window {
@@ -429,7 +424,15 @@ test('migaVitePlugin exposes frozen read-only globalThis.__MIGA__ hook across sh
 
     expect(initialHook).toEqual({
       frozen: true,
-      keys: ['getLastPrompt', 'getLastReport'],
+      keys: [
+        'getBaselinePrompt',
+        'getBaselineReport',
+        'getCumulativePrompt',
+        'getCumulativeReport',
+        'getLastPrompt',
+        'getLastReport',
+        'getStatus',
+      ],
       report: null,
       prompt: null,
     });
@@ -462,6 +465,143 @@ test('migaVitePlugin exposes frozen read-only globalThis.__MIGA__ hook across sh
     expect(afterReload.beforeUnload?.prompt).toContain('## UI diff incomplete (full-reload)');
     expect(afterReload.frozenAfterReload).toBe(true);
     expect(afterReload.reportAfterReload).toBeNull();
+    expect(errors).toEqual([]);
+  } finally {
+    await workspace.close();
+  }
+});
+
+test('migaVitePlugin tracks session cumulative, pinned baseline, reverts, and viewport drift across multi-tick HMR', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const workspace = await startHmrWorkspace({ usePlugin: true });
+  try {
+    const { errors, waitForConnected } = trackErrorsAndHmrReady(page);
+    await page.goto(workspace.url);
+    await expect(page.locator('#app')).toBeVisible();
+    await page.waitForFunction(() => window.__MIGA__?.getStatus().hasSessionBaseline === true);
+    await waitForConnected;
+
+    const initialState = await page.evaluate(() => ({
+      status: window.__MIGA__?.getStatus() ?? null,
+      last: window.__MIGA__?.getLastReport() ?? null,
+      baseline: window.__MIGA__?.getBaselineReport() ?? null,
+      cumulative: window.__MIGA__?.getCumulativeReport() ?? null,
+    }));
+    expect(initialState.status?.hasSessionBaseline).toBe(true);
+    expect(initialState.status?.hasPinnedBaseline).toBe(false);
+    expect(initialState.last).toBeNull();
+    expect(initialState.baseline).toBeNull();
+    expect(initialState.cumulative).toBeNull();
+
+    const cssPath = join(workspace.dir, 'src/style.css');
+    const writeCss = (transform: (source: string) => string): void => {
+      const current = readFileSync(cssPath, 'utf8');
+      const next = transform(current);
+      expect(next).not.toBe(current);
+      writeFileSync(cssPath, next, 'utf8');
+    };
+    const waitForHistory = async (count: number): Promise<void> => {
+      await page.waitForFunction(
+        (expected) => (window.__MIGA__?.getStatus().historyCount ?? 0) >= expected,
+        count,
+      );
+    };
+
+    // Tick 1: unintended banner regression (earlier in the agent session).
+    writeCss((src) => src.replace('padding: 10px 12px;', 'padding: 22px 12px;'));
+    await waitForHistory(1);
+    const afterTick1 = await page.evaluate(() => ({
+      last: window.__MIGA__?.getLastReport() ?? null,
+      baseline: window.__MIGA__?.getBaselineReport() ?? null,
+      cumulative: window.__MIGA__?.getCumulativeReport() ?? null,
+    }));
+    expect(afterTick1.baseline).toBeNull();
+    expect(afterTick1.last?.changes).toContainEqual(
+      expect.objectContaining({ selector: 'div[data-miga-key="hmr-banner"]' }),
+    );
+    expect(afterTick1.cumulative?.changes).toContainEqual(
+      expect.objectContaining({ selector: 'div[data-miga-key="hmr-banner"]' }),
+    );
+
+    // Tick 2: unrelated card change.
+    writeCss((src) => src.replace('padding: 8px;', 'padding: 18px;'));
+    await waitForHistory(2);
+
+    // Tick 3: intended CTA button change.
+    writeCss((src) => src.replace('padding: 9px 14px;', 'padding: 16px 24px;'));
+    await waitForHistory(3);
+    const afterTick3 = await page.evaluate(() => ({
+      last: window.__MIGA__?.getLastReport() ?? null,
+      baseline: window.__MIGA__?.getBaselineReport() ?? null,
+      cumulative: window.__MIGA__?.getCumulativeReport() ?? null,
+      cumulativePrompt: window.__MIGA__?.getCumulativePrompt() ?? null,
+    }));
+    // Latest only reflects tick 3 (CTA), NOT the earlier banner regression.
+    expect(afterTick3.last?.changes).toContainEqual(
+      expect.objectContaining({ selector: 'button[data-miga-key="hmr-cta"]' }),
+    );
+    expect(
+      afterTick3.last?.changes.some((c) => c.selector === 'div[data-miga-key="hmr-banner"]'),
+    ).toBe(false);
+    // Cumulative still surfaces the original tick 1 banner regression!
+    expect(afterTick3.cumulative?.comparable).toBe(true);
+    expect(afterTick3.cumulative?.changes).toContainEqual(
+      expect.objectContaining({ selector: 'div[data-miga-key="hmr-banner"]' }),
+    );
+    expect(afterTick3.cumulative?.changes).toContainEqual(
+      expect.objectContaining({ selector: 'article[data-miga-key="hmr-card"]' }),
+    );
+    expect(afterTick3.cumulative?.changes).toContainEqual(
+      expect.objectContaining({ selector: 'button[data-miga-key="hmr-cta"]' }),
+    );
+    expect(afterTick3.baseline).toBeNull();
+    expect(afterTick3.cumulativePrompt).toContain('hmr-banner');
+    expect(JSON.stringify(afterTick3)).not.toContain('demo-hmr-token-8821');
+
+    // Human pins a manual baseline via the Shadow DOM HUD.
+    const host = page.locator('[data-miga-overlay="true"]');
+    await host.getByRole('button', { name: 'Inspect' }).click();
+    await host.getByRole('button', { name: 'Pin baseline' }).click();
+    await page.waitForFunction(() => window.__MIGA__?.getStatus().hasPinnedBaseline === true);
+
+    // Tick 4: revert the tick 1 banner regression back to original padding.
+    writeCss((src) => src.replace('padding: 22px 12px;', 'padding: 10px 12px;'));
+    await waitForHistory(4);
+    const afterRevert = await page.evaluate(() => ({
+      status: window.__MIGA__?.getStatus() ?? null,
+      baseline: window.__MIGA__?.getBaselineReport() ?? null,
+      cumulative: window.__MIGA__?.getCumulativeReport() ?? null,
+    }));
+    expect(afterRevert.status?.hasSessionBaseline).toBe(true);
+    expect(afterRevert.status?.hasPinnedBaseline).toBe(true);
+    // Banner is reverted vs session start, so it disappears from cumulative...
+    expect(
+      afterRevert.cumulative?.changes.some((c) => c.selector === 'div[data-miga-key="hmr-banner"]'),
+    ).toBe(false);
+    // ...while still showing up vs the human-pinned baseline (where padding was 22px).
+    expect(afterRevert.baseline?.changes).toContainEqual(
+      expect.objectContaining({ selector: 'div[data-miga-key="hmr-banner"]' }),
+    );
+
+    // Tick 5: resize viewport so both baselines become incomparable.
+    await page.setViewportSize({ width: 390, height: 844 });
+    writeCss((src) => src.replace('border-radius: 5px;', 'border-radius: 14px;'));
+    await waitForHistory(5);
+    const afterViewportDrift = await page.evaluate(() => ({
+      status: window.__MIGA__?.getStatus() ?? null,
+      baseline: window.__MIGA__?.getBaselineReport() ?? null,
+      cumulative: window.__MIGA__?.getCumulativeReport() ?? null,
+      cumulativePrompt: window.__MIGA__?.getCumulativePrompt() ?? null,
+    }));
+    expect(afterViewportDrift.cumulative?.comparable).toBe(false);
+    expect(afterViewportDrift.cumulative?.incomparableReason).toBe('viewport-changed');
+    expect(afterViewportDrift.baseline?.comparable).toBe(false);
+    expect(afterViewportDrift.baseline?.incomparableReason).toBe('viewport-changed');
+    expect(afterViewportDrift.status?.cumulative.comparable).toBe(false);
+    expect(afterViewportDrift.status?.baseline.comparable).toBe(false);
+    expect(afterViewportDrift.cumulativePrompt).toContain('viewport-changed');
     expect(errors).toEqual([]);
   } finally {
     await workspace.close();

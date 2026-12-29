@@ -7,7 +7,7 @@
 Miga overlays observable UI changes (added, removed, moved, resized elements, and whitelisted computed-style deltas) directly onto your live page during frontend development. Instead of comparing off-context screenshots or scanning diffs after an agent or HMR update, you inspect grouped element deltas in context, step through recent edits, flag regressions, and copy a structured Markdown brief straight back to your coding agent.
 
 - **Pure, SSR-safe core** (`miga-ui/core`): immutable snapshots, four-tier identity matching with ambiguity detection, geometric tolerances, element grouping with observable uniform-shift folding, bounded edit history, and JSON/text/agent-prompt exporters.
-- **Zero runtime dependencies**: ESM + TypeScript declarations (`16.90 kB` gzip full browser overlay; `1.14 kB` gzip Vite plugin & HMR adapter; `1.56 kB` gzip Webpack 5 plugin & HMR adapter; pure `miga-ui/core` subpath).
+- **Zero runtime dependencies**: ESM + TypeScript declarations (`6.65 kB` gzip pure `miga-ui/core` total; `23.9 kB` gzip full browser overlay + core total; `1.30 kB` gzip Vite plugin & HMR adapter; `1.62 kB` gzip Webpack 5 plugin & HMR adapter).
 - **4K-ready Playful Editorial Shadow DOM inspector**: draggable and resizable floating window (`A−`/`A+` zoom), zero `backdrop-filter` GPU blur, GPU-composited `translate3d` scroll, single-row kind filters, checkerboard-backed color swatches, hatched removal ghosts, SVG movement connectors, Time-Travel Lite edit stepper, pinned baseline toggle, and one-click **Flag + Copy for Agent**.
 - **Privacy by default**: never captures `<input>`/`<textarea>`/`<select>` values, free text, cookies, `localStorage`, raw HTML, or arbitrary attributes; redacts sensitive tokens in selectors; makes zero network requests.
 
@@ -90,7 +90,14 @@ For manual Webpack HMR wiring (`import.meta.webpackHot` or `module.hot`), use `a
 
 ### Agent Self-Check Skill (Optional, Dev-Only)
 
-When `migaVitePlugin()` or `migaWebpackPlugin()` is active in dev, it also exposes a frozen, strictly read-only `globalThis.__MIGA__` surface (`getLastReport()` and `getLastPrompt()`, deleted on `hot.dispose`). Browser-capable coding agents (Playwright, Chrome DevTools MCP, or any browser runner) can use [skills/miga/SKILL.md](skills/miga/SKILL.md) to run one read-only `eval` after UI edits and catch unintended shared-CSS regressions before reporting done—without daemons, MCP servers, or raw CoT/transcript access.
+When `migaVitePlugin()` or `migaWebpackPlugin()` is active in dev, it exposes a frozen, strictly read-only `globalThis.__MIGA__` surface (deleted on `hot.dispose`) with three explicit temporal references and zero implicit fallbacks:
+
+- `getLastReport()` / `getLastPrompt()` — latest settled HMR tick.
+- `getBaselineReport()` / `getBaselinePrompt()` — diff from the human-pinned baseline, or `null`.
+- `getCumulativeReport()` / `getCumulativePrompt()` — diff from the automatic session-start snapshot, or `null` (independent of edit-history rotation; note it may include pre-task edits made earlier in the same tab).
+- `getStatus()` — availability, origin, comparability, `settleReason`, `incomparableReason`, `truncated`, `continuityBroken`, and `historyCount`.
+
+Browser-capable coding agents (Playwright, Chrome DevTools MCP, or any browser runner) can use [skills/miga/SKILL.md](https://github.com/ivanzamarro/miga/blob/main/skills/miga/SKILL.md) to run one read-only `eval` after UI edits and catch unintended shared-CSS or multi-tick regressions before reporting done—without daemons, MCP servers, receipt protocols, or raw transcript access. See [docs/guides/agent-workflows.md](https://github.com/ivanzamarro/miga/blob/main/docs/guides/agent-workflows.md) for multi-file, reviewer-agent, and multi-viewport Playwright workflows.
 
 `attachVite` returns a cleanup function, captures an immutable baseline on `vite:beforeUpdate`, waits for `requestAnimationFrame` plus a configurable mutation quiet window capped by `timeoutMs` (catching CSS-only HMR updates without mutation records), and marks `vite:beforeFullReload` explicitly as `comparable: false` (`settleReason: 'full-reload'`).
 
@@ -153,10 +160,10 @@ Measured with `pnpm run benchmark` on **Apple M1 Pro (`darwin arm64`), Node `v24
 | Capture (500 visible nodes) | `2.90 ms` p50, `3.50 ms` p95 |
 | Pure diff | `0.60 ms` p50, `1.10 ms` p95 |
 | Combined capture + diff | `3.50 ms` p50, `4.10 ms` p95, `4.30 ms` max |
-| Full browser library (`dist/index.js`) | `16.90 kB` gzip (`54.67 kB` raw) |
-| Vite plugin & HMR adapter (`dist/adapters/vite.js`) | `1.14 kB` gzip (`2.70 kB` raw) |
-| Webpack 5 plugin & HMR adapter (`dist/adapters/webpack.js`) | `1.56 kB` gzip (`3.78 kB` raw) |
-| Pure core subpath (`dist/core/index.js`) | `0.30 kB` gzip entry (`0.46 kB` raw, re-exporting shared pure core chunk) |
+| Pure core subpath (`dist/core/index.js` + shared core chunk) | `6.65 kB` gzip (`19.24 kB` raw) |
+| Full browser library (`dist/index.js` + shared core chunk) | `24.8 kB` gzip (`78.6 kB` raw) |
+| Vite plugin & HMR adapter (`dist/adapters/vite.js`) | `1.30 kB` gzip (`2.97 kB` raw) |
+| Webpack 5 plugin & HMR adapter (`dist/adapters/webpack.js`) | `1.62 kB` gzip (`3.88 kB` raw) |
 
 ## Verification
 
@@ -183,8 +190,8 @@ pnpm run benchmark     # Reproducible 500-node Chromium benchmark
 ## Origins & Why Now
 
 - **Why now**: Coding agents and rapid HMR loops routinely alter live UIs faster than developers can audit by reading code diffs or eyeballing screenshots. Miga surfaces observable DOM and computed-style evidence directly in context and lets developers copy structured feedback back to an agent.
-- **Origins & references**: Studied prior art documented in [docs/research/prior-art.md](docs/research/prior-art.md), including DOM Viz (`paul-jean/dom-viz`, initial commit `2014-03-18`, no explicit license — zero code copied), React Scan (`aidenybai/react-scan`, MIT — zero code copied), Vite HMR API, `MutationObserver`, `getComputedStyle`/`getBoundingClientRect`, and Playwright snapshot stability patterns. All code in Miga is written from scratch.
+- **Origins & references**: Studied prior art documented in [docs/research/prior-art.md](https://github.com/ivanzamarro/miga/blob/main/docs/research/prior-art.md), including DOM Viz (`paul-jean/dom-viz`, initial commit `2014-03-18`, no explicit license — zero code copied), React Scan (`aidenybai/react-scan`, MIT — zero code copied), Vite HMR API, `MutationObserver`, `getComputedStyle`/`getBoundingClientRect`, and Playwright snapshot stability patterns. All code in Miga is written from scratch.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/ivanzamarro/miga/blob/main/LICENSE).

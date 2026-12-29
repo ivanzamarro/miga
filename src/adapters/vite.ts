@@ -22,7 +22,8 @@ export interface AttachViteOptions {
   readonly timeoutMs?: number;
   readonly geometryTolerancePx?: number;
   readonly viewportTolerancePx?: number;
-  readonly onDiff?: (diff: Diff) => void;
+  readonly onSessionBaseline?: (snapshot: Snapshot) => void;
+  readonly onDiff?: (diff: Diff, after?: Snapshot) => void;
 }
 
 export function isViteHotLike(value: unknown): value is ViteHotLike {
@@ -74,8 +75,16 @@ export function attachVite(
   };
 
   let active = true;
+  let sessionBaselineSent = false;
   let pendingBefore: Snapshot | null = null;
+  const emitSessionBaselineIfReady = (snapshot: Snapshot | null): void => {
+    if (!sessionBaselineSent && snapshot !== null && snapshot.nodes.length > 0) {
+      sessionBaselineSent = true;
+      options?.onSessionBaseline?.(snapshot);
+    }
+  };
   let lastKnownBaseline: Snapshot | null = captureSafely();
+  emitSessionBaselineIfReady(lastKnownBaseline);
   let activeSettle: SettleHandle | null = null;
   const settleOptions = buildSettleOptions(options);
 
@@ -87,9 +96,9 @@ export function attachVite(
     }
   };
 
-  const emitDiff = (diff: Diff): void => {
+  const emitDiff = (diff: Diff, after?: Snapshot): void => {
     miga.show(diff);
-    options?.onDiff?.(diff);
+    options?.onDiff?.(diff, after);
   };
 
   const onBeforeUpdate = (): void => {
@@ -102,6 +111,7 @@ export function attachVite(
       if (captured !== null) {
         pendingBefore = captured;
         lastKnownBaseline = captured;
+        emitSessionBaselineIfReady(captured);
       }
     }
   };
@@ -136,7 +146,7 @@ export function attachVite(
         return;
       }
       lastKnownBaseline = after;
-      emitDiff(miga.compare(resolvedBefore, after, buildDiffOptions(result, options)));
+      emitDiff(miga.compare(resolvedBefore, after, buildDiffOptions(result, options)), after);
     });
   };
 
@@ -151,7 +161,7 @@ export function attachVite(
     if (baseline === null) {
       return;
     }
-    emitDiff(miga.compare(baseline, baseline, buildDiffOptions('full-reload', options)));
+    emitDiff(miga.compare(baseline, baseline, buildDiffOptions('full-reload', options)), baseline);
   };
 
   const detach: DetachFn = () => {
@@ -184,6 +194,7 @@ export interface ViteHtmlTagDescriptor {
 export interface VitePluginLike {
   name: string;
   apply: 'serve';
+  configResolved?(config: { readonly base?: string }): void;
   resolveId(id: string): string | undefined;
   load(id: string): string | undefined;
   transformIndexHtml(): ViteHtmlTagDescriptor[];
@@ -225,26 +236,23 @@ function buildPluginBootstrap(options?: MigaVitePluginOptions): string {
   }
   const serialized = JSON.stringify(config).replace(/</g, '\\u003c');
   return [
-    "import { createMiga } from 'miga-ui';",
+    "import { createDevHook, createMiga } from 'miga-ui';",
     "import { attachVite } from 'miga-ui/vite';",
     `const cfg = ${serialized};`,
     'const root = cfg.rootSelector ? document.querySelector(cfg.rootSelector) : document.body;',
     'const miga = createMiga({ root, ignore: cfg.ignore, initialOpen: cfg.initialOpen });',
     'if (import.meta.hot) {',
-    '  let lastDiff = null;',
-    '  globalThis.__MIGA__ = Object.freeze({',
-    '    getLastReport: () => (lastDiff ? miga.export(lastDiff) : null),',
-    '    getLastPrompt: () => (lastDiff ? miga.exportAgentPrompt(lastDiff) : null),',
-    '  });',
+    '  const dev = createDevHook(miga);',
+    '  globalThis.__MIGA__ = dev.hook;',
     '  const detach = attachVite(miga, import.meta.hot, {',
     '    quietMs: cfg.quietMs,',
     '    timeoutMs: cfg.timeoutMs,',
-    '    onDiff: (diff) => {',
-    '      lastDiff = diff;',
-    '    },',
+    '    onSessionBaseline: dev.onSessionBaseline,',
+    '    onDiff: dev.onDiff,',
     '  });',
     '  import.meta.hot.dispose(() => {',
     '    detach();',
+    '    dev.dispose();',
     '    miga.dispose();',
     '    delete globalThis.__MIGA__;',
     '  });',
@@ -252,11 +260,23 @@ function buildPluginBootstrap(options?: MigaVitePluginOptions): string {
   ].join('\n');
 }
 
+function normalizeBase(base: string | undefined): string {
+  if (base === undefined || base.length === 0 || base === './' || base === '.') {
+    return '/';
+  }
+  const leading = base.startsWith('/') ? base : `/${base}`;
+  return leading.endsWith('/') ? leading : `${leading}/`;
+}
+
 export function migaVitePlugin(options?: MigaVitePluginOptions): VitePluginLike {
   const bootstrap = buildPluginBootstrap(options);
+  let resolvedBase = '/';
   return {
-    name: 'miga',
+    name: 'miga-ui',
     apply: 'serve',
+    configResolved(config: { readonly base?: string }): void {
+      resolvedBase = normalizeBase(config.base);
+    },
     resolveId(id: string): string | undefined {
       return id === VIRTUAL_BOOTSTRAP_URL ? VIRTUAL_BOOTSTRAP_ID : undefined;
     },
@@ -267,7 +287,7 @@ export function migaVitePlugin(options?: MigaVitePluginOptions): VitePluginLike 
       return [
         {
           tag: 'script',
-          attrs: { type: 'module', src: VIRTUAL_BOOTSTRAP_URL },
+          attrs: { type: 'module', src: `${resolvedBase}${VIRTUAL_BOOTSTRAP_URL.slice(1)}` },
           injectTo: 'body',
         },
       ];

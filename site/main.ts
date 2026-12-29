@@ -33,17 +33,23 @@ const SETUP_SNIPPETS = {
 
 const AGENT_SNIPPETS = {
   eval: [
-    '(() => ({',
-    '  report: globalThis.__MIGA__?.getLastReport() ?? null,',
-    '  prompt: globalThis.__MIGA__?.getLastPrompt() ?? null,',
-    '}))()',
+    '(() => {',
+    '  const m = globalThis.__MIGA__;',
+    '  if (!m) return null;',
+    '  return {',
+    '    status: m.getStatus(),',
+    '    latest: m.getLastPrompt(),',
+    '    baseline: m.getBaselinePrompt(),',
+    '    cumulative: m.getCumulativePrompt(),',
+    '  };',
+    '})()',
   ].join('\n'),
   skill: [
     '<!-- In AGENTS.md or CLAUDE.md -->',
     'After UI or CSS edits on a running Vite/Webpack dev page,',
     'follow `node_modules/miga-ui/skills/miga/SKILL.md` and run',
-    'one read-only eval against `globalThis.__MIGA__` before',
-    'reporting done.',
+    'one read-only eval against `globalThis.__MIGA__` (latest,',
+    'baseline, cumulative + status) before reporting done.',
   ].join('\n'),
 } as const;
 
@@ -483,6 +489,7 @@ function initHeroProof(heroCrumb: CrumbController | null): void {
   const beforeBtn = document.getElementById('hero-btn-before');
   const afterBtn = document.getElementById('hero-btn-after');
   const filterBtn = document.getElementById('hero-filter-btn');
+  const calloutStrip = proof?.querySelector('.hero-callout-strip') ?? null;
   if (proof === null || beforeBtn === null || afterBtn === null) {
     return;
   }
@@ -493,6 +500,7 @@ function initHeroProof(heroCrumb: CrumbController | null): void {
     afterBtn.classList.toggle('is-active', state === 'after');
     afterBtn.setAttribute('aria-pressed', String(state === 'after'));
     filterBtn?.setAttribute('aria-hidden', String(state === 'before'));
+    calloutStrip?.setAttribute('aria-hidden', String(state === 'before'));
     if (state === 'after') {
       proof.classList.remove('is-drawing');
       void proof.getBoundingClientRect();
@@ -686,11 +694,13 @@ function initShowcase(): void {
 
   const recomputeDiff = (): void => {
     viewMode = 'after';
-    // Capture fresh baseline in current theme, viewport, and loaded web fonts.
+    // Capture fresh baseline & after with animations paused so scale(0.95) pop-in doesn't skew rects.
+    specimenRoot.classList.add('is-capturing');
     applyMutationState(refs, BASELINE_MUTATIONS, false, false);
     const baseline = miga.capture();
     applyMutationState(refs, mutations, false, false);
     const after = miga.capture();
+    specimenRoot.classList.remove('is-capturing');
     currentDiff = miga.compare(baseline, after, { settleReason: 'manual' });
     applyMutationState(refs, mutations, true, !hudOpen);
     if (hudOpen) {
@@ -808,6 +818,9 @@ function initShowcase(): void {
         mutations.added = true;
         mutations.spaced = true;
       }
+      // Fresh instance ensures panel opens cleanly even if closed previously via the drawer's × button.
+      miga.dispose();
+      miga = createFreshMiga();
       recomputeDiff();
       return;
     }

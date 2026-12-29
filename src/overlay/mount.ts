@@ -106,13 +106,20 @@ function reconcileSelectedGroupId(
   return null;
 }
 
-function pruneFlaggedGroupIds(flagged: Set<string>, grouped: GroupedDiff | null): void {
+function pruneFlaggedGroupIds(
+  flagged: Set<string>,
+  grouped: GroupedDiff | null,
+  comparable: boolean,
+): void {
   if (grouped === null) {
     flagged.clear();
     return;
   }
+  const primary = comparable
+    ? grouped.primary
+    : grouped.primary.filter((item) => item.primaryKind !== 'removed');
   const validIds = new Set<string>([
-    ...grouped.primary.map((item) => item.id),
+    ...primary.map((item) => item.id),
     ...grouped.uniformShifts.flatMap((cluster) => cluster.items.map((item) => item.id)),
   ]);
   for (const id of [...flagged]) {
@@ -451,7 +458,7 @@ export function mountOverlay(options?: OverlayOptions): OverlayController {
       }
       visible = true;
       hoveredGroupId = null;
-      pruneFlaggedGroupIds(flaggedGroupIds, currentGrouped);
+      pruneFlaggedGroupIds(flaggedGroupIds, currentGrouped, diff.comparable);
       selectedGroupId = reconcileSelectedGroupId(
         diff,
         currentGrouped,
@@ -473,6 +480,7 @@ export function mountOverlay(options?: OverlayOptions): OverlayController {
         return;
       }
       visible = false;
+      panelOpen = false;
       syncAll();
     },
     toggle(): void {

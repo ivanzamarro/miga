@@ -27,7 +27,7 @@ const REACT_INDEX_HTML = `<!doctype html>
 
 const REACT_MAIN_TS = `import { createElement, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createMiga } from 'miga-ui';
+import { createMiga } from 'miga';
 
 function DemoApp() {
   const [updated, setUpdated] = useState(false);
@@ -107,7 +107,7 @@ test.beforeAll(async () => {
     resolve: {
       alias: {
         '@': resolve(REPO_ROOT, 'src'),
-        'miga-ui': resolve(REPO_ROOT, 'src/index.ts'),
+        miga: resolve(REPO_ROOT, 'src/index.ts'),
         'react-dom/client': resolve(REPO_ROOT, 'node_modules/react-dom/client.js'),
         'react-dom': resolve(REPO_ROOT, 'node_modules/react-dom/index.js'),
         react: resolve(REPO_ROOT, 'node_modules/react/index.js'),

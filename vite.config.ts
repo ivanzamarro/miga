@@ -50,7 +50,7 @@ export default defineConfig({
     rollupOptions: {
       external: ['vite'],
     },
-    sourcemap: true,
+    sourcemap: false,
     emptyOutDir: true,
   },
 });

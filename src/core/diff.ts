@@ -181,13 +181,17 @@ function buildMoveMap(
     const rawDx = pair.after.docRect.x - pair.before.docRect.x;
     const rawDy = pair.after.docRect.y - pair.before.docRect.y;
     if (Math.abs(rawDx) > tolerancePx || Math.abs(rawDy) > tolerancePx) {
-      moveByAfterId.set(pair.after.id, {
-        changeId: `moved:${pair.before.id}->${pair.after.id}`,
-        rawDx,
-        rawDy,
-        dx: roundDelta(rawDx),
-        dy: roundDelta(rawDy),
-      });
+      const dx = roundDelta(rawDx);
+      const dy = roundDelta(rawDy);
+      if (dx !== 0 || dy !== 0) {
+        moveByAfterId.set(pair.after.id, {
+          changeId: `moved:${pair.before.id}->${pair.after.id}`,
+          rawDx,
+          rawDy,
+          dx,
+          dy,
+        });
+      }
     }
   }
   return moveByAfterId;
@@ -222,22 +226,26 @@ function appendMatchedChanges(
     const rawDw = pair.after.docRect.width - pair.before.docRect.width;
     const rawDh = pair.after.docRect.height - pair.before.docRect.height;
     if (Math.abs(rawDw) > context.tolerancePx || Math.abs(rawDh) > context.tolerancePx) {
-      changes.push({
-        id: `resized:${pair.before.id}->${pair.after.id}`,
-        kind: 'resized',
-        selector: pair.after.selector,
-        tag: pair.after.tag,
-        confidence: pair.confidence,
-        before: pair.before,
-        after: pair.after,
-        dx: 0,
-        dy: 0,
-        dw: roundDelta(rawDw),
-        dh: roundDelta(rawDh),
-        styleDeltas: [],
-        derivedFromAncestorId: null,
-        ambiguous: false,
-      });
+      const dw = roundDelta(rawDw);
+      const dh = roundDelta(rawDh);
+      if (dw !== 0 || dh !== 0) {
+        changes.push({
+          id: `resized:${pair.before.id}->${pair.after.id}`,
+          kind: 'resized',
+          selector: pair.after.selector,
+          tag: pair.after.tag,
+          confidence: pair.confidence,
+          before: pair.before,
+          after: pair.after,
+          dx: 0,
+          dy: 0,
+          dw,
+          dh,
+          styleDeltas: [],
+          derivedFromAncestorId: null,
+          ambiguous: false,
+        });
+      }
     }
   }
   const styleDeltas = collectStyleDeltas(pair.before, pair.after);
