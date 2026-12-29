@@ -87,6 +87,23 @@ export interface CrumbSequenceBeat {
   readonly launchCrumbs?: boolean;
 }
 
+export type CrumbDiffKind = 'added' | 'removed' | 'moved' | 'modified' | 'reset';
+
+/** External continuous forces + impulses fed by the scroll choreography coordinator. */
+export interface CrumbChoreographyDrive {
+  readonly active: boolean;
+  readonly gazeX?: number;
+  readonly gazeY?: number;
+  readonly tiltBias?: number;
+  readonly squashBias?: number;
+  readonly swayBias?: number;
+  readonly moodHint?: CrumbMood;
+  readonly hopVy?: number;
+  readonly squashImpulse?: number;
+  readonly rippleImpulse?: number;
+  readonly launchCrumbsDir?: number;
+}
+
 export interface CrumbDebugSnapshot {
   readonly mood: CrumbMood;
   readonly pose: Readonly<CrumbPose>;

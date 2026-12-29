@@ -1,6 +1,6 @@
 // Emotional states, continuous posture synthesis, and the "Follow the crumbs" signature sequence.
 import { blinkOpenness, clamp, createPose, idleGlance, seededNoise, wave } from './springs';
-import type { CrumbMood, CrumbPose, CrumbSequenceBeat } from './types';
+import type { CrumbDiffKind, CrumbMood, CrumbPose, CrumbSequenceBeat } from './types';
 
 export interface MoodContext {
   readonly mood: CrumbMood;
@@ -248,6 +248,88 @@ export function buildFollowTheCrumbsSequence(
       gazeY: 0,
     },
   ];
+}
+
+/** Scene 1 Awakening: eyes open gently, notices visitor, then glances toward Hero Proof Window. */
+export function buildAwakeningSequence(
+  proofDirX: number,
+  proofDirY: number,
+): readonly CrumbSequenceBeat[] {
+  return [
+    { at: 0, mood: 'sleepy', gazeX: 0, gazeY: -0.15 },
+    { at: 0.36, mood: 'curious', gazeX: 0, gazeY: 0.08, squashImpulse: -1.1 },
+    {
+      at: 1.05,
+      mood: 'curious',
+      gazeX: clamp(proofDirX, -0.95, 0.95),
+      gazeY: clamp(proofDirY, -0.5, 0.5),
+    },
+    { at: 1.95, mood: 'idle', x: 0, gazeX: 0, gazeY: 0 },
+  ];
+}
+
+/** Nuanced diff reactions for Playground mutations: Added, Removed, Moved, Modified, Reset. */
+export function buildDiffReactionSequence(
+  kind: CrumbDiffKind,
+  direction: number,
+  gazeY = -0.1,
+): readonly CrumbSequenceBeat[] {
+  const dir = direction === 0 ? 1 : Math.sign(direction);
+  switch (kind) {
+    case 'added':
+      return buildFollowTheCrumbsSequence(dir, dir * 16, gazeY);
+    case 'removed':
+      return [
+        {
+          at: 0,
+          mood: 'surprised',
+          gazeX: dir * 0.78,
+          gazeY: gazeY + 0.14,
+          hopVy: -135,
+          tiltImpulse: -dir * 28,
+        },
+        { at: 0.62, mood: 'investigating', x: dir * 10, gazeX: dir * 0.9, gazeY: gazeY - 0.14 },
+        { at: 1.85, mood: 'curious', x: dir * 3, gazeX: dir * 0.35, gazeY: 0 },
+        { at: 2.5, mood: 'idle', x: 0, gazeX: 0, gazeY: 0 },
+      ];
+    case 'moved':
+      return [
+        { at: 0, mood: 'curious', gazeX: dir * 0.75, gazeY: gazeY + 0.12 },
+        { at: 0.18, mood: 'anticipating', gazeX: dir * 0.9, gazeY, squashImpulse: 1.4 },
+        {
+          at: 0.36,
+          mood: 'excited',
+          x: dir * 19,
+          gazeX: dir * 0.92,
+          gazeY: gazeY - 0.08,
+          hopVy: -150,
+          tiltImpulse: dir * 36,
+          launchCrumbs: true,
+        },
+        { at: 0.85, mood: 'investigating', x: dir * 14, gazeX: -dir * 0.45, gazeY: gazeY - 0.16 },
+        { at: 1.95, mood: 'satisfied', x: 0, gazeX: 0, gazeY: 0.05 },
+        { at: 2.65, mood: 'idle', x: 0, gazeX: 0, gazeY: 0 },
+      ];
+    case 'modified':
+      return [
+        { at: 0, mood: 'curious', gazeX: dir * 0.82, gazeY },
+        {
+          at: 0.22,
+          mood: 'investigating',
+          x: dir * 13,
+          gazeX: dir * 0.92,
+          gazeY: gazeY - 0.18,
+          hopVy: -90,
+        },
+        { at: 1.55, mood: 'satisfied', x: dir * 4, gazeX: dir * 0.2, gazeY: 0.06 },
+        { at: 2.35, mood: 'idle', x: 0, gazeX: 0, gazeY: 0 },
+      ];
+    case 'reset':
+      return [
+        { at: 0, mood: 'satisfied', x: 0, gazeX: 0, gazeY: 0.06, hopVy: -75 },
+        { at: 1.45, mood: 'idle', x: 0, gazeX: 0, gazeY: 0 },
+      ];
+  }
 }
 
 /** Autonomous restrained mobile gesture chosen deterministically from a cycle index. */

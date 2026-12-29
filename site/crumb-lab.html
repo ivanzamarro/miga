@@ -153,8 +153,64 @@
         color: var(--ink-soft);
         text-transform: capitalize;
       }
+      .choreo-box {
+        background: var(--paper-crisp);
+        border: 1.5px solid var(--ink);
+        border-radius: 16px;
+        box-shadow: 4px 4px 0 var(--ink);
+        padding: 24px;
+        display: grid;
+        grid-template-columns: minmax(280px, 1.15fr) minmax(260px, 0.85fr);
+        gap: 24px;
+        align-items: start;
+      }
+      .choreo-viewport {
+        position: relative;
+        height: 360px;
+        border: 1.5px solid var(--ink);
+        border-radius: 12px;
+        background: var(--paper);
+        overflow: hidden;
+      }
+      .choreo-viewport.is-mobile {
+        width: 240px;
+        margin: 0 auto;
+      }
+      .choreo-schematic {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+      .choreo-mover {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 90px;
+        height: 76px;
+        will-change: transform, opacity;
+      }
+      .choreo-mover svg {
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+      .choreo-meta {
+        font-family: var(--mono);
+        font-size: 0.78rem;
+        color: var(--ink-soft);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      input[type="range"] {
+        width: 100%;
+        accent-color: var(--ink);
+      }
       @media (max-width: 820px) {
-        .hero-stage {
+        .hero-stage,
+        .choreo-box {
           grid-template-columns: 1fr;
         }
         .sheet-grid {
@@ -195,6 +251,56 @@
               <button type="button" class="btn-coral" id="btn-surprise">Surprise recoil</button>
               <button type="button" id="btn-wake">Wake up</button>
               <button type="button" id="btn-touch-mode">Touch mode: off</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 style="font-family: var(--display); margin: 0 0 14px">
+          Follow the Crumbs — Scroll Choreography Lab
+        </h2>
+        <div class="choreo-box">
+          <div class="choreo-viewport" id="choreo-viewport">
+            <svg class="choreo-schematic" viewBox="0 0 480 360" preserveAspectRatio="none" aria-hidden="true">
+              <rect x="24" y="22" width="170" height="72" rx="8" fill="#FFFDF8" stroke="rgba(37,40,32,0.18)" />
+              <rect x="218" y="22" width="238" height="72" rx="8" fill="#FFFDF8" stroke="rgba(37,40,32,0.22)" />
+              <rect x="0" y="114" width="480" height="44" fill="#F7CD64" opacity="0.5" />
+              <circle cx="164" cy="136" r="10" fill="#FFFDF8" stroke="#252820" stroke-width="1.5" />
+              <circle cx="270" cy="136" r="10" fill="#FFFDF8" stroke="#252820" stroke-width="1.5" />
+              <circle cx="376" cy="136" r="10" fill="#FFFDF8" stroke="#252820" stroke-width="1.5" />
+              <rect x="24" y="180" width="260" height="104" rx="8" fill="#FFFDF8" stroke="rgba(37,40,32,0.18)" />
+              <rect x="304" y="180" width="152" height="104" rx="8" fill="#FFFDF8" stroke="rgba(37,40,32,0.25)" />
+              <line x1="0" y1="306" x2="480" y2="306" stroke="rgba(37,40,32,0.24)" stroke-dasharray="4 4" />
+            </svg>
+            <div class="choreo-mover" id="choreo-mover"></div>
+          </div>
+
+          <div class="controls">
+            <div class="choreo-meta">
+              <span id="choreo-scene-readout">scene: awakening</span>
+              <span id="choreo-vel-readout">vel: 0 px/s</span>
+            </div>
+            <label style="font-family: var(--mono); font-size: 0.78rem">
+              Scroll progress (<span id="choreo-pct-readout">0%</span>)
+              <input type="range" id="choreo-slider" min="0" max="100" step="0.5" value="0" />
+            </label>
+            <div class="btn-row">
+              <button type="button" id="btn-mode-desktop" class="is-active">Desktop</button>
+              <button type="button" id="btn-mode-mobile">Mobile</button>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn-action" id="btn-sim-slow">Slow scroll</button>
+              <button type="button" class="btn-action" id="btn-sim-fast">Fast scroll</button>
+              <button type="button" id="btn-sim-reverse">Reverse scroll</button>
+              <button type="button" id="btn-sim-jump">Jump Playground</button>
+            </div>
+            <div class="btn-row">
+              <button type="button" id="btn-diff-added">+ Added</button>
+              <button type="button" class="btn-coral" id="btn-diff-removed">− Removed</button>
+              <button type="button" id="btn-diff-moved">↔ Moved</button>
+              <button type="button" id="btn-diff-modified">~ Modified</button>
+              <button type="button" id="btn-diff-reset">↻ Reset</button>
             </div>
           </div>
         </div>

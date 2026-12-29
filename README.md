@@ -2,6 +2,8 @@
 
 > **See what changed.** Visual and semantic DOM diff overlay while you develop.
 
+![Miga highlighting real DOM changes and Shadow DOM inspector](https://raw.githubusercontent.com/ivanzamarro/miga/main/docs/media/miga-readme-loop.gif)
+
 Miga overlays observable UI changes (added, removed, moved, resized elements, and whitelisted computed-style deltas) directly onto your live page during frontend development. Instead of comparing off-context screenshots or scanning diffs after an agent or HMR update, you inspect grouped element deltas in context, step through recent edits, flag regressions, and copy a structured Markdown brief straight back to your coding agent.
 
 - **Pure, SSR-safe core** (`miga-ui/core`): immutable snapshots, four-tier identity matching with ambiguity detection, geometric tolerances, element grouping with observable uniform-shift folding, bounded edit history, and JSON/text/agent-prompt exporters.
