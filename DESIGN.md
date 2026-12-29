@@ -49,13 +49,16 @@ All three typefaces are open source under the **SIL Open Font License 1.1 (OFL-1
 - **Selective solid shadows**: `3px 3px 0 #252820` on tactile buttons and `4px 4px 0 #252820` on proof windows. No soft diffused drop shadows on editorial chrome.
 - **Visual separation**: the inspected app inside the Playground sits inside a crisp framed browser window (`#FFFDF8`, or `#171916` when toggled to Dark Stage) clearly separated from Miga's own `Changes (N)` review panel and optional Shadow DOM HUD.
 
-## 5. Brand Motif — Procedural Crumb
+## 5. Brand Motif — Procedural Crumb Character
 
-A tiny organic SVG crumb (`#F7CD64` fill, `2px` `#252820` outline, two dark eyes + 2–3 tiny trailing crumbs):
+Miga's character is a tiny, curious animated proofreader living inside the website (`site/crumb/` — strictly website-only, adding **0 bytes** to the distributed `miga-ui` package). Its multi-channel 120Hz spring architecture takes inspiration from [Botijo](https://github.com/zamarrowski/botijo) (MIT), re-engineered from scratch for Miga's organic scalloped crumb silhouette and diff-inspection personality.
 
-- Starts perched beside the Hero title (*"Small changes."*) and hops with spring-physics arcs (squash & stretch, ground shadow, directional tilt, and pooled trailing specks) along the right editorial margin as you scroll.
-- Eyes subtly track pointer movement while resting, glance in the scroll direction while hopping, blink gently on an idle cycle, and celebrate with a hop + ink burst on click or Playground diffs.
-- Strictly decorative (`aria-hidden="true"`), GPU-only (`transform` + `opacity`), sleeps at 0% idle CPU when settled, never blocks reading or controls, and freezes cleanly under `prefers-reduced-motion: reduce`.
+- **Form & minimalism**: a 36-ray deformable organic scalloped silhouette (`#F7CD64` fill, `3.1px` `#252820` ink outline, three warm ochre `#C89B34` internal texture marks carried by body deformation) plus two expressive dark ink eyes and a coupled ground shadow. No mouth, no emoji tropes, no rigid SVG sticker transforms.
+- **Independent spring channels**: 14 continuous channels (`x`, `y` with gravity & floor bounce, `lift`, `tilt`, `squash`, `sway` shear, `sag`, `ripple`, `yaw`, `pitch`, `openL`, `openR`, `eyeGrow`, `eyeArc`, `burst`) preserve momentum seamlessly when new events interrupt mid-motion.
+- **Eight emotional states**: `idle` (calm breathing, asymmetrical blinks, deterministic glances, moments of stillness), `curious`, `anticipating` (wide low coil), `investigating` (diagonal forward shear), `surprised` (expanded eyes + recoil), `excited` (tall buoyant leap + ink motion ticks), `satisfied` (relaxed `^ ^` eyes), and `sleepy` (gradual rest during extended inactivity).
+- **Signature sequence — Follow the Crumbs**: real Hero and Playground UI diffs trigger a continuous sequence (*notice → crouch anticipation → elastic leap → impact squash & ripple → 3 physical gravity-bouncing secondary crumbs → close investigation → satisfied → idle*), always bounded inside its decorative stage without obstructing controls or diffs.
+- **Desktop & mobile parity**: on desktop, eyes subtly observe nearby pointer movement (bounded personal space, never frantically chasing), rapid swipes trigger a brief `surprised` recoil, and pressing creates a live perimeter dent; on touch devices, dedicated autonomous curiosity glances toward real UI elements, wakes when scrolling back into view (`IntersectionObserver`), reacts to taps and Playground diffs, and settles calmly while reading.
+- **Lifecycle & accessibility**: strictly decorative (`aria-hidden="true"`), pauses `requestAnimationFrame` completely when offscreen, and renders crisp static expressions under `prefers-reduced-motion: reduce`. An isolated local sandbox (`site/crumb-lab.html`) exposes controls for all eight states and sequences during development.
 
 ## 6. Motion Language
 
