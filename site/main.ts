@@ -477,79 +477,353 @@ function createClipboardCopier(): ClipboardCopier {
   };
 }
 
-function initCrumbEyes(): () => void {
+interface CrumbCompanion {
+  hop(): void;
+  dispose(): void;
+}
+
+interface CrumbAnchor {
+  readonly docX: number;
+  readonly docY: number;
+  readonly viewW: number;
+  readonly viewH: number;
+  readonly maxScroll: number;
+  readonly mobile: boolean;
+}
+
+const CRUMB_HOP_STRIDE = 148;
+const CRUMB_DETACH_PX = 210;
+
+function measureCrumbAnchor(anchorEl: HTMLElement): CrumbAnchor {
+  const rect = anchorEl.getBoundingClientRect();
+  const scrollY = window.scrollY;
+  const viewW = window.innerWidth;
+  const viewH = window.innerHeight;
+  const maxScroll = Math.max(1, document.documentElement.scrollHeight - viewH);
+  return {
+    docX: rect.left + rect.width / 2 - 28,
+    docY: rect.top + scrollY + rect.height / 2 - 28,
+    viewW,
+    viewH,
+    maxScroll,
+    mobile: viewW < 760,
+  };
+}
+
+function computeCrumbCoords(
+  scrollY: number,
+  anchor: CrumbAnchor,
+): { readonly x: number; readonly y: number; readonly detachT: number; readonly scale: number } {
+  const detachRaw = Math.max(0, Math.min(1, scrollY / CRUMB_DETACH_PX));
+  const detachT = 1 - (1 - detachRaw) ** 3;
+  const progress = Math.max(0, Math.min(1, scrollY / anchor.maxScroll));
+
+  const homeX = anchor.docX;
+  const homeY = anchor.docY - scrollY;
+
+  const laneXBase =
+    anchor.viewW >= 1240
+      ? Math.min(anchor.viewW - 72, anchor.viewW / 2 + 622)
+      : anchor.mobile
+        ? anchor.viewW - 58
+        : anchor.viewW - 66;
+  const swayX = anchor.mobile ? 0 : Math.sin(progress * Math.PI * 3.5) * 7;
+  const laneX = laneXBase + swayX;
+
+  const laneTop = anchor.mobile ? anchor.viewH * 0.72 : 96;
+  const laneBottom = anchor.mobile ? anchor.viewH - 76 : anchor.viewH - 92;
+  const laneY = laneTop + progress * Math.max(24, laneBottom - laneTop);
+
+  // Graceful parabolic arc while leaping from the title to the editorial margin.
+  const detachArc = Math.sin(detachRaw * Math.PI) * -32;
+  const x = homeX + (laneX - homeX) * detachT;
+  const y = homeY + (laneY - homeY) * detachT + detachArc;
+  const scale = anchor.mobile ? 0.74 : 1;
+
+  return { x, y, detachT, scale };
+}
+
+interface CrumbPhysicsState {
+  currentScroll: number;
+  scrollVel: number;
+  scrollDir: number;
+  airEnergy: number;
+  landingSquash: number;
+  clickBounce: number;
+  clickVel: number;
+  lastHopIndex: number;
+}
+
+interface CrumbPose {
+  readonly hopHeight: number;
+  readonly rotDeg: number;
+  readonly sx: number;
+  readonly sy: number;
+  readonly crossedHop: boolean;
+  readonly speed: number;
+  readonly active: boolean;
+}
+
+function stepCrumbPhysics(state: CrumbPhysicsState, targetScroll: number, dt: number): CrumbPose {
+  const diff = targetScroll - state.currentScroll;
+  state.scrollVel = (state.scrollVel + diff * 0.16 * dt) * 0.72 ** dt;
+  state.currentScroll += state.scrollVel * dt;
+  const speed = Math.abs(state.scrollVel);
+
+  if (speed > 0.35) {
+    state.scrollDir = state.scrollVel >= 0 ? 1 : -1;
+    state.airEnergy = Math.min(1, state.airEnergy + 0.18 * dt);
+  } else {
+    state.airEnergy = Math.max(0, state.airEnergy - 0.11 * dt);
+  }
+
+  if (state.clickBounce > 0 || Math.abs(state.clickVel) > 0.08) {
+    state.clickVel -= 1.05 * dt;
+    state.clickBounce += state.clickVel * dt;
+    if (state.clickBounce <= 0) {
+      state.clickBounce = 0;
+      state.clickVel = 0;
+      state.landingSquash = Math.max(state.landingSquash, 0.9);
+    }
+  }
+
+  const hopIndex = Math.floor(Math.max(0, state.currentScroll) / CRUMB_HOP_STRIDE);
+  const crossedHop = hopIndex !== state.lastHopIndex;
+  if (crossedHop) {
+    state.lastHopIndex = hopIndex;
+    state.landingSquash = Math.max(state.landingSquash, 0.75);
+  }
+
+  state.landingSquash *= 0.82 ** dt;
+  const hopPhase =
+    (((state.currentScroll % CRUMB_HOP_STRIDE) + CRUMB_HOP_STRIDE) % CRUMB_HOP_STRIDE) /
+    CRUMB_HOP_STRIDE;
+  const scrollHop = Math.sin(hopPhase * Math.PI) * 22 * state.airEnergy;
+  const hopHeight = Math.max(scrollHop, state.clickBounce);
+  const airStretch = Math.min(1, hopHeight / 24);
+  const sx = 1 - 0.08 * airStretch + 0.15 * state.landingSquash;
+  const sy = 1 + 0.11 * airStretch - 0.13 * state.landingSquash;
+  const clickTilt = state.clickBounce > 0 ? Math.sin(state.clickBounce * 0.28) * 9 : 0;
+  const rotDeg = Math.cos(hopPhase * Math.PI) * 11 * state.scrollDir * state.airEnergy + clickTilt;
+  const active =
+    Math.abs(diff) > 0.4 ||
+    speed > 0.15 ||
+    state.airEnergy > 0.01 ||
+    state.landingSquash > 0.02 ||
+    state.clickBounce > 0.05;
+
+  return { hopHeight, rotDeg, sx, sy, crossedHop, speed, active };
+}
+
+function initTravelingCrumb(): CrumbCompanion {
+  const traveler = document.getElementById('crumb-traveler');
+  const actor = document.getElementById('crumb-actor');
+  const svgEl = document.getElementById('crumb-svg');
+  const shadowEl = document.getElementById('crumb-shadow');
+  const anchorEl = document.getElementById('crumb-home-anchor');
+  const eyeEl = traveler?.querySelector<SVGGElement>('[data-crumb-eyes="true"]') ?? null;
+  const specks = Array.from(document.querySelectorAll<HTMLElement>('[data-crumb-speck]'));
+
+  if (
+    traveler === null ||
+    actor === null ||
+    svgEl === null ||
+    shadowEl === null ||
+    anchorEl === null
+  ) {
+    return { hop: () => {}, dispose: () => {} };
+  }
+
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const coarse = window.matchMedia('(hover: none), (pointer: coarse)').matches;
-  const eyeGroups = Array.from(document.querySelectorAll<SVGGElement>('[data-crumb-eyes="true"]'));
-  if (reduced || coarse || eyeGroups.length === 0) {
-    return () => {};
-  }
-  let centers: Array<{ el: SVGGElement; cx: number; cy: number }> = [];
-  let dirty = true;
+
+  let anchor = measureCrumbAnchor(anchorEl);
+  let targetScroll = window.scrollY;
+  const physics: CrumbPhysicsState = {
+    currentScroll: targetScroll,
+    scrollVel: 0,
+    scrollDir: 1,
+    airEnergy: 0,
+    landingSquash: 0,
+    clickBounce: 0,
+    clickVel: 0,
+    lastHopIndex: Math.floor(targetScroll / CRUMB_HOP_STRIDE),
+  };
+  let speckCursor = 0;
   let rafId: number | null = null;
-  let pointerX = 0;
-  let pointerY = 0;
+  let lastFrameMs = 0;
+  let celebrateTimer: number | null = null;
+  let currentX = anchor.docX;
+  let currentY = anchor.docY - targetScroll;
 
-  const refreshCenters = (): void => {
-    centers = eyeGroups.map((el) => {
-      const rect = el.getBoundingClientRect();
-      return { el, cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2 };
-    });
-    dirty = false;
+  const spawnSpeck = (x: number, y: number, dir: number): void => {
+    const speck = specks[speckCursor % specks.length];
+    if (speck === undefined) {
+      return;
+    }
+    speckCursor += 1;
+    speck.style.setProperty('--sx', `${(x + 22).toFixed(1)}px`);
+    speck.style.setProperty('--sy', `${(y + 42).toFixed(1)}px`);
+    speck.style.setProperty(
+      '--dx',
+      `${(-dir * 12 + (speckCursor % 2 === 0 ? -5 : 4)).toFixed(1)}px`,
+    );
+    speck.classList.remove('is-popping');
+    void speck.offsetWidth;
+    speck.classList.add('is-popping');
   };
-  const markDirty = (): void => {
-    dirty = true;
+
+  const renderStatic = (): void => {
+    const coords = computeCrumbCoords(window.scrollY, anchor);
+    currentX = coords.x;
+    currentY = coords.y;
+    actor.style.transform = `translate3d(${coords.x.toFixed(1)}px, ${coords.y.toFixed(1)}px, 0) scale(${coords.scale})`;
+    svgEl.style.transform = 'translate3d(0, 0, 0) rotate(0deg) scale(1, 1)';
+    shadowEl.style.transform = 'scaleX(0.95)';
+    shadowEl.style.opacity = '0.65';
   };
-  const flushEyes = (): void => {
+
+  const applyFrame = (
+    x: number,
+    y: number,
+    scale: number,
+    hopHeight: number,
+    rotDeg: number,
+    sx: number,
+    sy: number,
+  ): void => {
+    currentX = x;
+    currentY = y;
+    actor.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale})`;
+    svgEl.style.transform = `translate3d(0, ${(-hopHeight).toFixed(2)}px, 0) rotate(${rotDeg.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+    const heightRatio = Math.min(1, hopHeight / 26);
+    shadowEl.style.transform = `scaleX(${(1 - heightRatio * 0.44).toFixed(3)})`;
+    shadowEl.style.opacity = (0.72 - heightRatio * 0.45).toFixed(2);
+  };
+
+  const updateGaze = (gazeX: number, gazeY: number): void => {
+    eyeEl?.setAttribute('transform', `translate(${gazeX.toFixed(2)} ${gazeY.toFixed(2)})`);
+  };
+
+  const tick = (now: number): void => {
     rafId = null;
-    if (dirty) {
-      refreshCenters();
+    const dt = lastFrameMs === 0 ? 1 : Math.min(2, (now - lastFrameMs) / 16.667);
+    lastFrameMs = now;
+
+    const pose = stepCrumbPhysics(physics, targetScroll, dt);
+    const coords = computeCrumbCoords(Math.max(0, physics.currentScroll), anchor);
+
+    if (pose.crossedHop && coords.detachT > 0.15) {
+      spawnSpeck(coords.x, coords.y, physics.scrollDir);
     }
-    for (const item of centers) {
-      const dx = pointerX - item.cx;
-      const dy = pointerY - item.cy;
-      const dist = Math.hypot(dx, dy) || 1;
-      const clamp = Math.min(2.4, dist / 90);
-      const tx = ((dx / dist) * clamp).toFixed(2);
-      const ty = ((dy / dist) * clamp).toFixed(2);
-      item.el.setAttribute('transform', `translate(${tx} ${ty})`);
+
+    applyFrame(coords.x, coords.y, coords.scale, pose.hopHeight, pose.rotDeg, pose.sx, pose.sy);
+    if (pose.speed > 0.5) {
+      updateGaze(physics.scrollDir * 0.8, physics.scrollDir * 1.9);
     }
+
+    if (pose.active) {
+      rafId = window.requestAnimationFrame(tick);
+      return;
+    }
+    physics.currentScroll = targetScroll;
+    lastFrameMs = 0;
+    applyFrame(coords.x, coords.y, coords.scale, 0, 0, 1, 1);
   };
+
+  const scheduleTick = (): void => {
+    if (reduced || rafId !== null) {
+      return;
+    }
+    lastFrameMs = 0;
+    rafId = window.requestAnimationFrame(tick);
+  };
+
+  const triggerCelebration = (): void => {
+    if (reduced) {
+      return;
+    }
+    physics.clickVel = 8.4;
+    physics.clickBounce = 0.5;
+    actor.classList.add('is-celebrating');
+    spawnSpeck(currentX, currentY, physics.scrollDir);
+    if (celebrateTimer !== null) {
+      window.clearTimeout(celebrateTimer);
+    }
+    celebrateTimer = window.setTimeout(() => {
+      actor.classList.remove('is-celebrating');
+      celebrateTimer = null;
+    }, 420);
+    scheduleTick();
+  };
+
+  const onScroll = (): void => {
+    targetScroll = window.scrollY;
+    if (reduced) {
+      renderStatic();
+      return;
+    }
+    scheduleTick();
+  };
+
+  const onResize = (): void => {
+    anchor = measureCrumbAnchor(anchorEl);
+    targetScroll = window.scrollY;
+    if (reduced) {
+      renderStatic();
+      return;
+    }
+    scheduleTick();
+  };
+
   const onPointerMove = (event: PointerEvent): void => {
-    pointerX = event.clientX;
-    pointerY = event.clientY;
-    if (rafId === null) {
-      rafId = window.requestAnimationFrame(flushEyes);
+    if (reduced || coarse || eyeEl === null || physics.airEnergy > 0.2) {
+      return;
     }
+    const dx = event.clientX - (currentX + 28);
+    const dy = event.clientY - (currentY + 26);
+    const dist = Math.hypot(dx, dy) || 1;
+    const clamp = Math.min(2.4, dist / 95);
+    updateGaze((dx / dist) * clamp, (dy / dist) * clamp);
   };
 
-  window.addEventListener('pointermove', onPointerMove, { passive: true });
-  window.addEventListener('scroll', markDirty, { passive: true });
-  window.addEventListener('resize', markDirty, { passive: true });
-  return () => {
-    if (rafId !== null) {
-      window.cancelAnimationFrame(rafId);
+  renderStatic();
+  traveler.classList.add('is-ready');
+
+  void document.fonts?.ready.then(() => {
+    anchor = measureCrumbAnchor(anchorEl);
+    if (reduced) {
+      renderStatic();
+    } else {
+      scheduleTick();
     }
-    window.removeEventListener('pointermove', onPointerMove);
-    window.removeEventListener('scroll', markDirty);
-    window.removeEventListener('resize', markDirty);
+  });
+
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onResize, { passive: true });
+  if (!reduced && !coarse) {
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+  }
+  actor.addEventListener('click', triggerCelebration);
+
+  return {
+    hop: triggerCelebration,
+    dispose() {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+      if (celebrateTimer !== null) {
+        window.clearTimeout(celebrateTimer);
+      }
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('pointermove', onPointerMove);
+      actor.removeEventListener('click', triggerCelebration);
+    },
   };
 }
 
-function triggerCrumbHop(selector: string): void {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    return;
-  }
-  const crumb = document.querySelector<SVGSVGElement>(selector);
-  if (crumb === null) {
-    return;
-  }
-  crumb.classList.remove('is-hopping');
-  void crumb.getBoundingClientRect();
-  crumb.classList.add('is-hopping');
-}
-
-function initHeroProof(): void {
+function initHeroProof(onCelebrate: () => void): void {
   const proof = document.getElementById('hero-proof');
   const beforeBtn = document.getElementById('hero-btn-before');
   const afterBtn = document.getElementById('hero-btn-after');
@@ -568,7 +842,7 @@ function initHeroProof(): void {
       proof.classList.remove('is-drawing');
       void proof.getBoundingClientRect();
       proof.classList.add('is-drawing');
-      triggerCrumbHop('[data-crumb="hero"]');
+      onCelebrate();
     }
   };
   beforeBtn.addEventListener('click', () => setHeroState('before'));
@@ -640,9 +914,9 @@ function hasActiveMutation(state: Readonly<PlaygroundMutations>): boolean {
 
 function initShowcase(): void {
   const copier = createClipboardCopier();
-  initHeroProof();
+  const crumb = initTravelingCrumb();
+  initHeroProof(() => crumb.hop());
   initDocsSnippets(copier);
-  const stopEyes = initCrumbEyes();
 
   const specimenRoot = document.getElementById('specimen-root');
   const specimenStage = document.getElementById('specimen-stage');
@@ -756,7 +1030,7 @@ function initShowcase(): void {
       grouped.totalElements === 0
         ? 'Back at baseline — 0 differences.'
         : `${displayCount} component${displayCount === 1 ? '' : 's'} changed (${privacyOk ? 'order ref input omitted from export' : 'privacy warning'}).`;
-    triggerCrumbHop('[data-crumb="workbench"]');
+    crumb.hop();
     refreshChangesUI();
   };
 
@@ -876,7 +1150,7 @@ function initShowcase(): void {
   window.addEventListener('beforeunload', () => {
     window.clearInterval(clockTimer);
     copier.dispose();
-    stopEyes();
+    crumb.dispose();
     miga.dispose();
   });
 }

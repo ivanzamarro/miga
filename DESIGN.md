@@ -53,9 +53,9 @@ All three typefaces are open source under the **SIL Open Font License 1.1 (OFL-1
 
 A tiny organic SVG crumb (`#F7CD64` fill, `2px` `#252820` outline, two dark eyes + 2–3 tiny trailing crumbs):
 
-- Appears selectively in the Hero (*"follow the crumbs"*) and beside the Playground panel—never inside calm documentation.
-- Eyes subtly track pointer movement within a bounded `±2.5px` radius and spring-hop briefly when a diff lands.
-- Strictly decorative (`aria-hidden="true"`), never blocks reading or controls, and freezes cleanly under `prefers-reduced-motion: reduce`.
+- Starts perched beside the Hero title (*"Small changes."*) and hops with spring-physics arcs (squash & stretch, ground shadow, directional tilt, and pooled trailing specks) along the right editorial margin as you scroll.
+- Eyes subtly track pointer movement while resting, glance in the scroll direction while hopping, blink gently on an idle cycle, and celebrate with a hop + ink burst on click or Playground diffs.
+- Strictly decorative (`aria-hidden="true"`), GPU-only (`transform` + `opacity`), sleeps at 0% idle CPU when settled, never blocks reading or controls, and freezes cleanly under `prefers-reduced-motion: reduce`.
 
 ## 6. Motion Language
 

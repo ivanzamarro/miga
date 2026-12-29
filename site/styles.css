@@ -388,6 +388,15 @@ pre {
   padding-top: 4px;
 }
 
+.title-crumb-anchor {
+  display: inline-block;
+  width: 56px;
+  height: 44px;
+  margin-left: 8px;
+  vertical-align: -4px;
+  pointer-events: none;
+}
+
 .crumb-cue {
   display: inline-flex;
   align-items: center;
@@ -395,26 +404,145 @@ pre {
   margin-top: 10px;
 }
 
-.crumb-character {
-  width: 108px;
+.crumb-trail-svg {
+  width: 54px;
   height: auto;
   flex-shrink: 0;
 }
 
-.crumb-character.is-hopping .crumb-body-group {
-  animation: crumb-hop 360ms var(--ease-spring);
+/* Scroll-hopping Traveling Crumb — GPU-only transforms, zero layout thrash */
+.crumb-traveler {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 25;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms var(--ease-out);
+}
+
+.crumb-traveler.is-ready {
+  opacity: 1;
+}
+
+.crumb-actor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 56px;
+  height: 52px;
+  pointer-events: auto;
+  cursor: pointer;
+  will-change: transform;
   transform-origin: center bottom;
 }
 
-@keyframes crumb-hop {
-  0% {
-    transform: translateY(0) scale(1);
+.crumb-ground-shadow {
+  position: absolute;
+  left: 9px;
+  bottom: 0;
+  width: 38px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(37, 40, 32, 0.22);
+  will-change: transform, opacity;
+  transform-origin: center center;
+}
+
+.crumb-traveler-svg {
+  position: relative;
+  display: block;
+  width: 56px;
+  height: 51px;
+  overflow: visible;
+  will-change: transform;
+  transform-origin: 50% 90%;
+}
+
+.crumb-squash {
+  transform-origin: 35px 52px;
+  will-change: transform;
+}
+
+.crumb-blink-wrap {
+  transform-origin: 36px 34px;
+  animation: crumb-blink 4.8s ease-in-out infinite;
+}
+
+@keyframes crumb-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
   }
-  42% {
-    transform: translateY(-7px) scale(1.06, 0.96);
+  96% {
+    transform: scaleY(0.12);
+  }
+}
+
+.crumb-burst-ticks {
+  opacity: 0;
+  transform-origin: 24px 12px;
+  transform: scale(0.75);
+  transition:
+    opacity 150ms var(--ease-out),
+    transform 220ms var(--ease-spring);
+}
+
+.crumb-actor.is-celebrating .crumb-burst-ticks {
+  opacity: 1;
+  transform: scale(1.06);
+}
+
+.crumb-speck {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 56% 44% 52% 48%;
+  border: 1.6px solid var(--ink);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.crumb-speck-0 {
+  background: var(--butter);
+}
+
+.crumb-speck-1 {
+  width: 7px;
+  height: 7px;
+  background: var(--lime);
+}
+
+.crumb-speck-2 {
+  width: 8px;
+  height: 8px;
+  background: var(--coral);
+}
+
+.crumb-speck.is-popping {
+  animation: crumb-speck-pop 520ms var(--ease-out) forwards;
+}
+
+@keyframes crumb-speck-pop {
+  0% {
+    opacity: 0.95;
+    transform: translate3d(var(--sx, 0px), var(--sy, 0px), 0) scale(0.45);
+  }
+  35% {
+    opacity: 0.9;
+    transform: translate3d(calc(var(--sx, 0px) + var(--dx, -10px)), calc(var(--sy, 0px) - 8px), 0)
+      scale(1);
   }
   100% {
-    transform: translateY(0) scale(1);
+    opacity: 0;
+    transform: translate3d(calc(var(--sx, 0px) + var(--dx, -14px)), calc(var(--sy, 0px) + 6px), 0)
+      scale(0.35);
   }
 }
 
@@ -1237,7 +1365,6 @@ pre {
 /* Miga Editorial Changes Panel */
 .changes-panel-wrap {
   position: relative;
-  padding-bottom: 54px;
 }
 
 .changes-panel {
@@ -2007,17 +2134,9 @@ pre {
     display: none;
   }
 
-  .changes-panel-wrap {
-    padding-bottom: 0;
-  }
-
   .workbench-note-col {
     padding-left: 0;
     border-left: 0;
-  }
-
-  .crumb-workbench {
-    display: none;
   }
 
   .ladder-grid,
@@ -2064,6 +2183,12 @@ pre {
 }
 
 @media (max-width: 680px) {
+  .title-crumb-anchor {
+    width: 42px;
+    height: 34px;
+    margin-left: 6px;
+  }
+
   .shell {
     width: calc(100% - 32px);
   }
@@ -2201,6 +2326,12 @@ pre {
   }
 }
 
+@media (hover: none), (pointer: coarse) {
+  .crumb-actor {
+    pointer-events: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -2219,7 +2350,8 @@ pre {
   .hero-annotations,
   .inspected-window,
   .free-shipping-banner,
-  .crumb-character.is-hopping .crumb-body-group,
+  .crumb-blink-wrap,
+  .crumb-speck.is-popping,
   .proof-window.is-drawing .draw-path {
     animation: none;
     transition: none;
