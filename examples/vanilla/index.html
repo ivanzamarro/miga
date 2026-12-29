@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Miga — Vanilla Manual Diff Example</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="header">
+        <div class="header-copy">
+          <p class="eyebrow">MIGA · MANUAL BEFORE / AFTER API</p>
+          <h1>Vanilla DOM diff example</h1>
+          <p class="lead">
+            Captures an immutable baseline snapshot, mutates a fictional store card, and overlays
+            real DOM geometry and computed-style deltas with zero framework dependencies.
+          </p>
+        </div>
+
+        <div class="controls">
+          <button type="button" id="apply-change" class="btn btn-primary">Apply change</button>
+          <button type="button" id="trigger-noise" class="btn btn-secondary">Trigger noise</button>
+          <button type="button" id="reset-demo" class="btn btn-quiet">Reset</button>
+        </div>
+      </header>
+
+      <p id="diff-status" class="status" role="status" aria-live="polite">
+        Ready · click Apply change to compare before and after snapshots
+      </p>
+
+      <section id="demo-root" class="stage" aria-label="Atelier Kobo manual specimen"></section>
+    </main>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

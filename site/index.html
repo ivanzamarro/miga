@@ -1,0 +1,853 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>miga. — Small changes. Big difference.</title>
+    <meta
+      name="description"
+      content="See exactly what changed in your UI. Playful, honest DOM geometry and computed-style diff overlay for frontend development. Zero runtime dependencies."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="shell header-inner">
+        <a class="wordmark" href="#top" aria-label="miga home">
+          <span class="wordmark-text">miga<span class="wordmark-dot">.</span></span>
+        </a>
+
+        <nav class="site-nav" aria-label="Primary">
+          <a class="nav-pill" href="#playground">Playground</a>
+          <a href="#setup">Setup</a>
+          <a href="#how-it-works">Docs</a>
+          <a
+            href="https://github.com/ivanzamarro/miga"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub ↗
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- HERO: Playful editorial centerpiece -->
+      <section class="hero" aria-labelledby="hero-heading">
+        <!-- Organic paper-cutout accents -->
+        <svg class="cutout cutout-top" viewBox="0 0 180 120" aria-hidden="true">
+          <path d="M12 0 L48 112 L96 42 L134 106 L168 0 Z" fill="#F7CD64" />
+        </svg>
+        <svg class="cutout cutout-right" viewBox="0 0 220 200" aria-hidden="true">
+          <path d="M220 0 C145 14 78 66 26 146 C64 176 146 196 220 182 Z" fill="#F3A494" />
+        </svg>
+        <svg class="cutout cutout-left" viewBox="0 0 200 130" aria-hidden="true">
+          <path d="M0 16 L186 130 L0 130 Z" fill="#B3C4E8" />
+        </svg>
+
+        <div class="shell hero-grid">
+          <div class="hero-copy">
+            <h1 id="hero-heading" class="hero-title">
+              <span class="title-line">
+                <svg class="burst burst-left" viewBox="0 0 28 28" aria-hidden="true">
+                  <path
+                    d="M22 6 L12 12 M18 17 L6 18 M23 23 L15 26"
+                    stroke="#252820"
+                    stroke-width="2.4"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                Small changes.
+              </span>
+              <span class="title-line">
+                <span class="highlight-brush">Big</span>
+                <span class="underline-word">
+                  difference.
+                  <svg
+                    class="hand-underline"
+                    viewBox="0 0 260 18"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M4 12 C76 5 184 4 256 10"
+                      fill="none"
+                      stroke="#F3A494"
+                      stroke-width="6.5"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                </span>
+              </span>
+            </h1>
+
+            <p class="hero-lead">
+              See exactly what changed in your UI. Miga overlays real DOM geometry and computed
+              style diffs directly onto your live page—and copies flagged regressions straight back
+              to your coding agent.
+            </p>
+
+            <div class="hero-actions">
+              <a class="tactile-btn btn-lime" href="#playground">
+                Try the playground
+                <span aria-hidden="true">→</span>
+              </a>
+              <a class="tactile-btn btn-paper" href="#setup">Read the docs</a>
+            </div>
+
+            <div class="crumb-cue">
+              <svg
+                class="crumb-character"
+                data-crumb="hero"
+                viewBox="0 0 116 56"
+                aria-hidden="true"
+              >
+                <g class="crumb-body-group">
+                  <path
+                    d="M15 43 C11 33 14 20 24 14 C34 8 49 11 55 21 C60 30 58 42 47 46 C36 49 19 49 15 43 Z"
+                    fill="#F7CD64"
+                    stroke="#252820"
+                    stroke-width="2.4"
+                    stroke-linejoin="round"
+                  />
+                  <g data-crumb-eyes="true">
+                    <circle cx="31" cy="29" r="2.6" fill="#252820" />
+                    <circle cx="43" cy="28" r="2.6" fill="#252820" />
+                  </g>
+                </g>
+                <circle
+                  cx="70"
+                  cy="44"
+                  r="4.5"
+                  fill="#F7CD64"
+                  stroke="#252820"
+                  stroke-width="2"
+                />
+                <circle
+                  cx="84"
+                  cy="39"
+                  r="2.8"
+                  fill="#D9EA76"
+                  stroke="#252820"
+                  stroke-width="1.8"
+                />
+                <circle cx="95" cy="44" r="2" fill="#252820" />
+              </svg>
+              <span class="hand-note">follow the crumbs</span>
+              <svg class="cue-arrow" viewBox="0 0 64 26" aria-hidden="true">
+                <path
+                  d="M3 18 C22 22 42 18 58 7 M50 5 L59 7 L55 16"
+                  fill="none"
+                  stroke="#252820"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+          </div>
+
+          <!-- Centerpiece live annotated proof sheet -->
+          <div class="hero-demo-wrap">
+            <div class="proof-window" id="hero-proof" data-hero-state="after">
+              <div class="window-chrome">
+                <div class="traffic-dots" aria-hidden="true">
+                  <span class="dot dot-coral"></span>
+                  <span class="dot dot-butter"></span>
+                  <span class="dot dot-lime"></span>
+                </div>
+                <span class="window-title">Shop — New arrivals</span>
+                <div class="state-switch">
+                  <button
+                    type="button"
+                    id="hero-btn-before"
+                    class="switch-btn"
+                    aria-pressed="false"
+                  >
+                    Before
+                  </button>
+                  <button
+                    type="button"
+                    id="hero-btn-after"
+                    class="switch-btn is-active"
+                    aria-pressed="true"
+                  >
+                    After
+                  </button>
+                </div>
+              </div>
+
+              <div class="proof-body">
+                <div class="mock-shop-bar">
+                  <span class="mock-brand">Shop</span>
+                  <span class="mock-links">Women &nbsp; Men &nbsp; Kids</span>
+                  <span class="mock-filter-slot">
+                    <span class="mock-filter-btn" id="hero-filter-btn">
+                      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                        <path
+                          d="M2 3h12l-4.6 5.2v4.1l-2.8 1.2V8.2L2 3Z"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.5"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                      Filter
+                    </span>
+                  </span>
+                </div>
+
+                <h2 class="mock-heading">New arrivals</h2>
+
+                <div class="mock-product-grid">
+                  <div class="mock-card mock-card-shirt">
+                    <svg class="mock-art" viewBox="0 0 64 52" aria-hidden="true">
+                      <path
+                        d="M20 10 L10 17 L15 26 L20 23 L20 44 L44 44 L44 23 L49 26 L54 17 L44 10 L38 14 C34 16 30 16 26 14 Z"
+                        fill="#FFFDF8"
+                        stroke="#252820"
+                        stroke-width="2"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                    <span class="mock-name">T-shirt</span>
+                    <span class="mock-price">29,95 €</span>
+                  </div>
+
+                  <div class="mock-card">
+                    <svg class="mock-art" viewBox="0 0 64 52" aria-hidden="true">
+                      <path
+                        d="M16 31 C16 19 25 13 35 13 C45 13 51 20 51 31 Z"
+                        fill="#FFFDF8"
+                        stroke="#252820"
+                        stroke-width="2"
+                        stroke-linejoin="round"
+                      />
+                      <path
+                        d="M13 31 C24 31 38 30 55 34 C46 38 25 38 13 31 Z"
+                        fill="#F8F3E6"
+                        stroke="#252820"
+                        stroke-width="2"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                    <span class="mock-promo-slot">Limited</span>
+                    <span class="mock-price">19,95 €</span>
+                  </div>
+
+                  <div class="mock-card">
+                    <svg class="mock-art" viewBox="0 0 64 52" aria-hidden="true">
+                      <path
+                        d="M26 12 C26 7 38 7 38 12"
+                        fill="none"
+                        stroke="#252820"
+                        stroke-width="2"
+                      />
+                      <rect
+                        x="18"
+                        y="13"
+                        width="28"
+                        height="31"
+                        rx="9"
+                        fill="#F7CD64"
+                        stroke="#252820"
+                        stroke-width="2"
+                      />
+                      <rect
+                        x="23"
+                        y="26"
+                        width="18"
+                        height="12"
+                        rx="4"
+                        fill="#FFFDF8"
+                        stroke="#252820"
+                        stroke-width="1.8"
+                      />
+                    </svg>
+                    <span class="mock-name">Backpack</span>
+                    <span class="mock-price">49,95 €</span>
+                  </div>
+                </div>
+
+                <!-- Annotated proof-sheet legend & live callout bar -->
+                <div class="hero-callout-strip">
+                  <span class="diff-pill pill-added">
+                    <span aria-hidden="true">+</span> Added <code>Filter</code>
+                  </span>
+                  <span class="diff-pill pill-removed">
+                    <span aria-hidden="true">−</span> Removed <code>Limited</code>
+                  </span>
+                  <span class="diff-pill pill-moved">
+                    <span aria-hidden="true">↔</span> Moved <code>T-shirt</code>
+                  </span>
+                  <span class="diff-pill pill-modified">
+                    <span aria-hidden="true">~</span> <code>padding: 16px → 24px</code>
+                  </span>
+                </div>
+              </div>
+
+              <!-- Drawn floating annotation pills on desktop -->
+              <div class="hero-annotations" aria-hidden="true">
+                <div class="anno anno-added">
+                  <span class="diff-pill pill-added">+ Added</span>
+                  <svg class="anno-arrow" viewBox="0 0 46 32" aria-hidden="true">
+                    <path
+                      class="draw-path"
+                      d="M4 6 C22 6 34 14 40 28 M32 23 L40 29 L43 19"
+                      fill="none"
+                      stroke="#252820"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </div>
+
+                <div class="anno anno-moved">
+                  <span class="diff-pill pill-moved">↔ Moved</span>
+                  <svg class="anno-arrow" viewBox="0 0 44 26" aria-hidden="true">
+                    <path
+                      class="draw-path"
+                      d="M4 18 C18 22 30 16 40 8 M31 7 L41 7 L38 17"
+                      fill="none"
+                      stroke="#252820"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </div>
+
+                <div class="anno anno-removed">
+                  <svg class="anno-arrow" viewBox="0 0 36 28" aria-hidden="true">
+                    <path
+                      class="draw-path"
+                      d="M18 25 C18 16 18 11 18 4 M12 10 L18 3 L24 10"
+                      fill="none"
+                      stroke="#B84735"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                  <span class="diff-pill pill-removed">− Removed</span>
+                </div>
+
+                <div class="anno anno-changed">
+                  <span class="diff-pill pill-modified">~ padding: 16px → 24px</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- HOW IT WORKS EDITORIAL BAND -->
+      <section class="how-band" aria-label="How it works">
+        <div class="shell how-band-inner">
+          <span class="how-band-title">How it works</span>
+          <span class="how-divider" aria-hidden="true"></span>
+          <ol class="how-steps">
+            <li class="how-step">
+              <span class="step-num">1</span>
+              <span>Run your UI.</span>
+            </li>
+            <li class="how-step">
+              <span class="step-num">2</span>
+              <span>Edit your code.</span>
+            </li>
+            <li class="how-step">
+              <span class="step-num">3</span>
+              <span>See what changed, visually and clearly.</span>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- PLAYGROUND WORKBENCH: Real createMiga() engine live -->
+      <section id="playground" class="workbench-section" aria-labelledby="playground-heading">
+        <div class="shell">
+          <div class="workbench-head">
+            <div>
+              <p class="eyebrow">miga. / Playground</p>
+              <h2 id="playground-heading" class="workbench-title">
+                Make a little
+                <span class="mess-word">
+                  mess.
+                  <svg
+                    class="mess-underline"
+                    viewBox="0 0 180 14"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M3 10 C56 4 128 4 177 8"
+                      fill="none"
+                      stroke="#D9EA76"
+                      stroke-width="7"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                </span>
+                <svg class="burst burst-mess" viewBox="0 0 26 26" aria-hidden="true">
+                  <path
+                    d="M5 10 L13 3 M9 16 L22 12 M8 22 L17 22"
+                    stroke="#252820"
+                    stroke-width="2.3"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </h2>
+            </div>
+
+            <div class="workbench-note-col">
+              <p class="workbench-lead">
+                Add, remove, move, or tweak spacing on the live cart below. Every diff is computed
+                in real time by <code>createMiga()</code>—no faked data.
+              </p>
+            </div>
+          </div>
+
+          <!-- Tactile mutation deck -->
+          <div class="mutation-toolbar">
+            <div class="toolbar-primary">
+              <button
+                type="button"
+                id="btn-add"
+                class="tactile-btn btn-lime btn-sm"
+                aria-pressed="false"
+              >
+                + Add element
+              </button>
+              <button
+                type="button"
+                id="btn-remove"
+                class="tactile-btn btn-coral btn-sm"
+                aria-pressed="false"
+              >
+                − Remove element
+              </button>
+              <button
+                type="button"
+                id="btn-spacing"
+                class="tactile-btn btn-butter btn-sm"
+                aria-pressed="false"
+              >
+                ↕ Change spacing
+              </button>
+              <button
+                type="button"
+                id="btn-move"
+                class="tactile-btn btn-blue btn-sm"
+                aria-pressed="false"
+              >
+                ↔ Move element
+              </button>
+              <button type="button" id="btn-noise" class="tactile-btn btn-paper btn-sm">
+                Noise check
+              </button>
+              <button type="button" id="btn-reset" class="tactile-btn btn-paper btn-sm">
+                ↻ Reset
+              </button>
+            </div>
+
+            <div class="toolbar-secondary">
+              <button
+                type="button"
+                id="btn-stage-theme"
+                class="tactile-btn btn-paper btn-sm"
+                aria-pressed="false"
+              >
+                Dark stage
+              </button>
+              <button
+                type="button"
+                id="btn-shadow-hud"
+                class="tactile-btn btn-ink btn-sm"
+                aria-pressed="false"
+              >
+                Open Shadow HUD
+              </button>
+            </div>
+          </div>
+
+          <!-- Inspected App Window vs Miga Changes Panel -->
+          <div class="workbench-grid">
+            <div class="inspected-window" id="specimen-stage" data-stage-theme="light">
+              <div class="window-chrome inspected-chrome">
+                <div class="traffic-dots" aria-hidden="true">
+                  <span class="dot dot-coral"></span>
+                  <span class="dot dot-butter"></span>
+                  <span class="dot dot-lime"></span>
+                </div>
+                <span class="window-title">Acme Shop — Your cart</span>
+                <div class="stage-meta">
+                  <span id="stage-mode-label" class="stage-mode">Light surface</span>
+                  <div class="state-switch">
+                    <button
+                      type="button"
+                      id="pg-btn-before"
+                      class="switch-btn"
+                      aria-pressed="false"
+                    >
+                      Before
+                    </button>
+                    <button
+                      type="button"
+                      id="pg-btn-after"
+                      class="switch-btn is-active"
+                      aria-pressed="true"
+                    >
+                      After
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <section
+                id="specimen-root"
+                class="specimen-root"
+                aria-label="Acme Shop cart specimen"
+              ></section>
+
+              <div class="stage-status-bar">
+                <p
+                  id="playground-status"
+                  class="status-readout"
+                  role="status"
+                  aria-live="polite"
+                >
+                  Ready. Click any action above—or toggle several at once—to see Miga diff the live
+                  DOM.
+                </p>
+              </div>
+            </div>
+
+            <aside class="changes-panel-wrap" aria-label="Observed changes inspector">
+              <div class="changes-panel">
+                <div class="changes-panel-head">
+                  <h3 class="changes-heading">
+                    Changes <span id="changes-count" class="changes-count">(0)</span>
+                  </h3>
+                  <button
+                    type="button"
+                    id="btn-copy-agent"
+                    class="tactile-btn btn-lime btn-xs"
+                    disabled
+                  >
+                    Copy for Agent
+                  </button>
+                </div>
+
+                <div id="changes-list" class="changes-list"></div>
+
+                <div class="changes-panel-foot">
+                  <span id="changes-meta" class="changes-meta">
+                    Waiting for a DOM or CSS change.
+                  </span>
+                  <button
+                    type="button"
+                    id="btn-export-json"
+                    class="link-btn"
+                    disabled
+                  >
+                    Copy JSON
+                  </button>
+                </div>
+              </div>
+
+              <!-- Subtle reactive crumb companion -->
+              <svg
+                class="crumb-character crumb-workbench"
+                data-crumb="workbench"
+                viewBox="0 0 64 60"
+                aria-hidden="true"
+              >
+                <path
+                  d="M10 12 L4 6 M18 8 L18 1 M26 11 L32 5"
+                  stroke="#252820"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+                <g class="crumb-body-group">
+                  <path
+                    d="M14 48 C10 38 14 23 26 18 C38 13 52 19 56 30 C60 41 53 52 40 53 C28 54 17 53 14 48 Z"
+                    fill="#F7CD64"
+                    stroke="#252820"
+                    stroke-width="2.4"
+                    stroke-linejoin="round"
+                  />
+                  <g data-crumb-eyes="true">
+                    <circle cx="30" cy="34" r="2.6" fill="#252820" />
+                    <circle cx="43" cy="33" r="2.6" fill="#252820" />
+                  </g>
+                </g>
+              </svg>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- CALM TECHNICAL DOCUMENTATION -->
+      <section id="setup" class="docs-section" aria-labelledby="setup-heading">
+        <div class="shell docs-shell">
+          <div class="docs-intro">
+            <p class="docs-eyebrow">Documentation · Quick Start</p>
+            <h2 id="setup-heading" class="docs-title">Drop into Vite or Webpack in one line.</h2>
+            <p class="docs-lead">
+              Both plugins run strictly in development and add <strong>zero bytes</strong> to
+              production or SSR builds. They also expose a frozen, read-only
+              <code>globalThis.__MIGA__</code> dev hook for browser-capable coding agents.
+            </p>
+          </div>
+
+          <div class="docs-two-up">
+            <div class="doc-code-col">
+              <div class="doc-code-box">
+                <div class="doc-code-chrome">
+                  <div class="doc-tabs">
+                    <button
+                      type="button"
+                      id="tab-vite"
+                      class="doc-tab is-active"
+                      aria-pressed="true"
+                    >
+                      vite.config.ts
+                    </button>
+                    <button
+                      type="button"
+                      id="tab-webpack"
+                      class="doc-tab"
+                      aria-pressed="false"
+                    >
+                      webpack.config.ts
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    id="btn-copy-snippet"
+                    class="doc-copy-btn"
+                    aria-label="Copy plugin snippet"
+                  >
+                    Copy
+                  </button>
+                </div>
+                <pre class="doc-code-pre"><code id="setup-snippet-code">import { defineConfig } from 'vite';
+import { migaVitePlugin } from 'miga/vite';
+
+export default defineConfig({
+  plugins: [migaVitePlugin()],
+});</code></pre>
+              </div>
+              <p class="doc-caption">
+                Need framework-agnostic manual control or headless SSR/CI diffing? Import
+                <code>createMiga</code> from <code>miga</code> or pure functions from
+                <code>miga/core</code>.
+              </p>
+            </div>
+
+            <div class="doc-code-col">
+              <div class="doc-code-box doc-code-dark">
+                <div class="doc-code-chrome">
+                  <span class="doc-code-label">Output from Copy for Agent</span>
+                  <span class="doc-code-tag">Markdown brief</span>
+                </div>
+                <pre class="doc-code-pre"><code>## Flagged UI changes to review / revert
+- **cart-item-shirt** (`[data-miga-key="cart-item-shirt"]`): Padding 12px → 20px, Radius 10px → 18px
+- **cart-item-socks** (`[data-miga-key="cart-item-socks"]`): Removed
+- **free-shipping** (`[data-miga-key="free-shipping"]`): Added
+Unflagged: 2 other changed elements omitted.</code></pre>
+              </div>
+              <p class="doc-caption">
+                Observable before/after evidence only—no cropped screenshots, no free-text forms,
+                and zero private input values pasted into chat.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="how-it-works" class="docs-section" aria-labelledby="honest-heading">
+        <div class="shell docs-shell">
+          <div class="docs-intro">
+            <p class="docs-eyebrow">Documentation · Matching &amp; Footprint</p>
+            <h2 id="honest-heading" class="docs-title">How Miga stays honest.</h2>
+            <p class="docs-lead">
+              Miga never fabricates causal explanations or hides uncertain pairings. Every node is
+              matched across immutable snapshots through a strict four-tier identity ladder, and
+              ambiguous heuristic matches are flagged explicitly.
+            </p>
+          </div>
+
+          <ol class="ladder-grid" aria-label="Four-tier identity ladder">
+            <li class="ladder-card">
+              <span class="ladder-tier">Tier 01</span>
+              <code class="ladder-name">data-miga-key</code>
+              <p class="ladder-desc">
+                Explicit stable key you opt into for critical components across remounts.
+              </p>
+            </li>
+            <li class="ladder-card">
+              <span class="ladder-tier">Tier 02</span>
+              <code class="ladder-name">Unique #id</code>
+              <p class="ladder-desc">
+                Direct match whenever a DOM identifier appears exactly once per snapshot.
+              </p>
+            </li>
+            <li class="ladder-card">
+              <span class="ladder-tier">Tier 03</span>
+              <code class="ladder-name">WeakMap ref</code>
+              <p class="ladder-desc">
+                Same-session live node identity for unkeyed elements across HMR updates.
+              </p>
+            </li>
+            <li class="ladder-card">
+              <span class="ladder-tier">Tier 04</span>
+              <code class="ladder-name">Structural heuristic</code>
+              <p class="ladder-desc">
+                Tag, role, path, and geometry with runner-up margin; marks
+                <code>ambiguous: true</code> instead of guessing.
+              </p>
+            </li>
+          </ol>
+
+          <div class="metrics-strip">
+            <dl class="metrics-grid">
+              <div class="metric-item">
+                <dt class="metric-lbl">p95 capture + diff on 500 visible nodes</dt>
+                <dd class="metric-val">4.10 ms</dd>
+              </div>
+              <div class="metric-item">
+                <dt class="metric-lbl">gzip full library with Shadow DOM overlay</dt>
+                <dd class="metric-val">16.1 kB</dd>
+              </div>
+              <div class="metric-item">
+                <dt class="metric-lbl">gzip Vite / Webpack 5 dev-only adapters</dt>
+                <dd class="metric-val">1.15 / 1.57 kB</dd>
+              </div>
+              <div class="metric-item">
+                <dt class="metric-lbl">runtime dependencies, SSR-safe ESM</dt>
+                <dd class="metric-val">0</dd>
+              </div>
+            </dl>
+            <p class="metrics-note">
+              Measured with <code>pnpm run benchmark</code> on Apple M1 Pro, Node 24, and Chromium
+              161 (3.50 ms p95 capture, 1.10 ms p95 pure diff).
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="privacy" class="docs-section docs-section-last" aria-labelledby="privacy-heading">
+        <div class="shell docs-shell">
+          <div class="docs-intro">
+            <p class="docs-eyebrow">Documentation · Privacy &amp; Scope</p>
+            <h2 id="privacy-heading" class="docs-title">Strict local boundaries.</h2>
+            <p class="docs-lead">
+              Everything stays in memory inside your browser tab. Sensitive inputs, free text, and
+              raw markup are excluded at capture time before a diff is ever computed.
+            </p>
+          </div>
+
+          <div class="ledger-grid">
+            <div class="ledger-col">
+              <h3 class="ledger-heading">Observed locally</h3>
+              <dl class="ledger-list">
+                <div class="ledger-row">
+                  <dt>Geometry</dt>
+                  <dd>Document and viewport rects, scroll offsets, devicePixelRatio</dd>
+                </div>
+                <div class="ledger-row">
+                  <dt>Identity hints</dt>
+                  <dd>
+                    <code>data-miga-key</code>, unique <code>id</code>, tag name, ARIA role, and
+                    redacted selector
+                  </dd>
+                </div>
+                <div class="ledger-row">
+                  <dt>Computed styles</dt>
+                  <dd>
+                    <code>padding*</code>, <code>margin*</code>, <code>color</code>,
+                    <code>backgroundColor</code>, <code>fontSize</code>, <code>borderRadius</code>
+                  </dd>
+                </div>
+                <div class="ledger-row">
+                  <dt>Diagnostics</dt>
+                  <dd>Match confidence, uniform-shift folding, truncation and settle metadata</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="ledger-col">
+              <h3 class="ledger-heading">Never captured or sent</h3>
+              <dl class="ledger-list">
+                <div class="ledger-row">
+                  <dt>User input</dt>
+                  <dd>Form values, textareas, password fields, or free text nodes</dd>
+                </div>
+                <div class="ledger-row">
+                  <dt>Raw markup</dt>
+                  <dd><code>innerHTML</code>, arbitrary attributes, inline scripts, or cookies</dd>
+                </div>
+                <div class="ledger-row">
+                  <dt>Secrets &amp; paths</dt>
+                  <dd>Tokens, credentials, query strings, or local filesystem paths</dd>
+                </div>
+                <div class="ledger-row">
+                  <dt>Network calls</dt>
+                  <dd>
+                    The <code>miga</code> library makes zero network requests, zero
+                    telemetry, and zero external font loads
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+
+          <div class="scope-box">
+            <span class="scope-label">Out of scope in v0</span>
+            <p class="scope-list">
+              <code>&lt;canvas&gt;</code> pixel internals, CSS pseudo-elements
+              (<code>::before</code> and <code>::after</code>), <code>&lt;video&gt;</code> and
+              image bitmaps, closed shadow roots, cross-origin <code>&lt;iframe&gt;</code>s, and
+              causal source-line attribution.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="shell footer-inner">
+        <div class="footer-brand">
+          <svg class="footer-crumb" viewBox="0 0 28 24" aria-hidden="true">
+            <path
+              d="M4 18 C2 12 5 6 12 4 C19 2 25 6 26 12 C27 18 22 22 15 22 C9 22 5 21 4 18 Z"
+              fill="#F7CD64"
+              stroke="#252820"
+              stroke-width="2"
+            />
+            <circle cx="12" cy="12" r="1.4" fill="#252820" />
+            <circle cx="18" cy="11.5" r="1.4" fill="#252820" />
+          </svg>
+          <span class="wordmark-text">miga<span class="wordmark-dot">.</span></span>
+          <span class="footer-tagline">A little open-source tool.</span>
+        </div>
+        <div class="footer-meta">
+          <span>MIT License</span>
+          <span>Zero runtime dependencies</span>
+          <span><code>pnpm add -D miga</code></span>
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

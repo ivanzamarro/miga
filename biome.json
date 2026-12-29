@@ -1,0 +1,230 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true,
+    "defaultBranch": "main"
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!**/*.md",
+      "!!**/dist",
+      "!!**/dist-site",
+      "!!**/coverage",
+      "!!**/playwright-report",
+      "!!**/test-results"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "trailingCommas": "all",
+      "semicolons": "always"
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "complexity": {
+        "noExcessiveCognitiveComplexity": "error",
+        "noStaticOnlyClass": "off"
+      },
+      "correctness": {
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error",
+        "noUnusedFunctionParameters": "error",
+        "noUnusedPrivateClassMembers": "error"
+      },
+      "nursery": {
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error"
+      },
+      "performance": {
+        "noBarrelFile": "error",
+        "noReExportAll": "error"
+      },
+      "style": {
+        "noDefaultExport": "error",
+        "noEnum": "error",
+        "noNamespace": "error",
+        "noNonNullAssertion": "error",
+        "noParameterAssign": "error",
+        "noCommonJs": "error",
+        "noUselessElse": "error",
+        "useImportType": "error",
+        "useExportType": "error",
+        "useFilenamingConvention": {
+          "level": "error",
+          "options": {
+            "filenameCases": ["camelCase", "kebab-case"]
+          }
+        }
+      },
+      "suspicious": {
+        "noExplicitAny": "error",
+        "noConsole": "error",
+        "noImportCycles": "error",
+        "noFocusedTests": "error",
+        "noSkippedTests": "error",
+        "noTsIgnore": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["src/index.ts", "src/core/index.ts", "src/adapters/vite.ts"],
+      "linter": {
+        "rules": {
+          "performance": {
+            "noBarrelFile": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/core/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/browser/**", "**/overlay/**", "**/adapters/**"],
+                    "message": "The pure core never imports browser, overlay, or adapter code."
+                  },
+                  {
+                    "group": ["**", "!./**", "!../core/**", "!@/core/**"],
+                    "message": "The pure core imports only core modules, zero runtime or third-party packages."
+                  }
+                ]
+              }
+            },
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "window": "Core is pure and SSR-safe: DOM globals live only in browser/overlay adapters.",
+                  "document": "Core is pure and SSR-safe: DOM globals live only in browser/overlay adapters.",
+                  "HTMLElement": "Core is pure and SSR-safe: DOM types live only in browser/overlay adapters.",
+                  "Element": "Core is pure and SSR-safe: DOM types live only in browser/overlay adapters.",
+                  "Node": "Core is pure and SSR-safe: DOM types live only in browser/overlay adapters.",
+                  "MutationObserver": "MutationObserver lives in browser adapters, not core.",
+                  "ResizeObserver": "ResizeObserver lives in browser adapters, not core.",
+                  "requestAnimationFrame": "Scheduling lives in browser adapters, not core.",
+                  "performance": "Clocks reach the core through explicit arguments or ports.",
+                  "process": "Core must remain runtime-agnostic.",
+                  "Buffer": "Core must remain runtime-agnostic.",
+                  "globalThis": "Reach runtime globals only from browser or adapter layers."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/browser/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/overlay/**", "**/adapters/**"],
+                    "message": "Browser capture stays decoupled from overlay rendering and bundler adapters."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/overlay/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/adapters/**"],
+                    "message": "Overlay stays decoupled from bundler or framework adapters."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/adapters/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/overlay/**"],
+                    "message": "Adapters coordinate through public Miga ports, never overlay internals."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["scripts/**", "examples/**"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "vite.config.ts",
+        "vite.site.config.ts",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "examples/**/vite.config.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDefaultExport": "off"
+          }
+        }
+      }
+    }
+  ]
+}

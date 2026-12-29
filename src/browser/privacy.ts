@@ -1,0 +1,134 @@
+// Privacy-safe token redaction, class sanitization, and bounded selector formatting.
+
+export const REDACTED_TOKEN = '[redacted]';
+
+const DEFAULT_TOKEN_MAX_LENGTH = 80;
+const DEFAULT_SELECTOR_MAX_LENGTH = 120;
+const MAX_SELECTOR_CLASSES = 3;
+
+const SENSITIVE_PATTERNS: readonly RegExp[] = [
+  /[^\s@]+@[^\s@]+\.[^\s@]+/,
+  /eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/,
+  /^[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$/,
+  /^(?:bearer|secret|token)/i,
+  /(?:^|[-_:\s])(?:bearer|secret|token)[-_=:\s]/i,
+  /(?:api[-_]?key|password|passwd|session|auth|cookie)/i,
+  /[?&][^=\s]+=[^&\s]+/,
+  /(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]+/,
+  /gh[pousr]_[A-Za-z0-9]+/,
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
+  /(?:^|[^0-9a-fA-F])[0-9a-fA-F]{16,}(?:[^0-9a-fA-F]|$)/,
+  /\d{6,}/,
+];
+
+export interface RedactedSelectorInput {
+  readonly tag: string;
+  readonly migaKey: string | null;
+  readonly domId: string | null;
+  readonly classes: readonly string[];
+  readonly nthOfType: number;
+  readonly parentSelector: string | null;
+  readonly maxLength?: number;
+  readonly tokenMaxLength?: number;
+}
+
+function truncateText(value: string, maxLength: number): string {
+  const limit = Math.max(0, maxLength);
+  if (value.length <= limit) {
+    return value;
+  }
+  return value.slice(0, limit);
+}
+
+function isSensitiveToken(value: string): boolean {
+  for (const pattern of SENSITIVE_PATTERNS) {
+    if (pattern.test(value)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function sanitizeToken(raw: string, maxLength = DEFAULT_TOKEN_MAX_LENGTH): string {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return '';
+  }
+  if (isSensitiveToken(trimmed)) {
+    return REDACTED_TOKEN;
+  }
+  return truncateText(trimmed, maxLength);
+}
+
+export function sanitizeClasses(
+  classList: Iterable<string>,
+  maxLength = DEFAULT_TOKEN_MAX_LENGTH,
+): readonly string[] {
+  const safe = new Set<string>();
+  for (const rawClass of classList) {
+    const cleaned = sanitizeToken(rawClass, maxLength);
+    if (cleaned.length > 0) {
+      safe.add(cleaned);
+    }
+  }
+  return [...safe].sort();
+}
+
+function capSelectorPath(fullSelector: string, leafSegment: string, maxLength: number): string {
+  const limit = Math.max(0, maxLength);
+  if (fullSelector.length <= limit) {
+    return fullSelector;
+  }
+  const parts = fullSelector.split(' > ');
+  while (parts.length > 1 && parts.join(' > ').length > limit) {
+    parts.shift();
+  }
+  const candidate = parts.join(' > ');
+  if (candidate.length <= limit) {
+    return candidate;
+  }
+  return truncateText(leafSegment, limit);
+}
+
+function buildLeafSegment(
+  info: RedactedSelectorInput,
+  tag: string,
+): {
+  readonly segment: string;
+  readonly anchored: boolean;
+} {
+  const tokenMaxLength = info.tokenMaxLength ?? DEFAULT_TOKEN_MAX_LENGTH;
+  const key = info.migaKey !== null ? sanitizeToken(info.migaKey, tokenMaxLength) : '';
+  if (key.length > 0) {
+    return {
+      segment: `${tag}[data-miga-key="${key}"]`,
+      anchored: key !== REDACTED_TOKEN,
+    };
+  }
+  const domId = info.domId !== null ? sanitizeToken(info.domId, tokenMaxLength) : '';
+  if (domId.length > 0) {
+    return {
+      segment: `${tag}#${domId}`,
+      anchored: domId !== REDACTED_TOKEN,
+    };
+  }
+  const classes = sanitizeClasses(info.classes, tokenMaxLength).slice(0, MAX_SELECTOR_CLASSES);
+  const classSuffix = classes.length > 0 ? `.${classes.join('.')}` : '';
+  const nthSuffix =
+    info.nthOfType > 1 || classes.length === 0
+      ? `:nth-of-type(${Math.max(1, info.nthOfType)})`
+      : '';
+  return {
+    segment: `${tag}${classSuffix}${nthSuffix}`,
+    anchored: false,
+  };
+}
+
+export function buildRedactedSelector(info: RedactedSelectorInput): string {
+  const tag = info.tag.trim().toLowerCase() || 'unknown';
+  const maxLength = info.maxLength ?? DEFAULT_SELECTOR_MAX_LENGTH;
+  const { segment, anchored } = buildLeafSegment(info, tag);
+  const parent = info.parentSelector?.trim() ?? '';
+  const full = !anchored && parent.length > 0 ? `${parent} > ${segment}` : segment;
+  return capSelectorPath(full, segment, maxLength);
+}

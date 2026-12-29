@@ -1,0 +1,67 @@
+# Miga Design System (`DESIGN.md`)
+
+Visual identity and art direction for both the Miga website (`site/`) and Miga's runtime Shadow DOM overlay & floating HUD (`src/overlay/`).
+
+> **Note:** Both the website and the runtime Shadow DOM HUD share the exact same **Playful Editorial** proof-sheet identity (zero `backdrop-filter` GPU blur anywhere, solid tactile shadows, dual-contrast outer halos that stay razor-sharp over both `#fff` and `#0a0a0a` host pages). The runtime library (`src/overlay/`) uses zero external font loads (`ui-sans-serif` + `ui-monospace`). See [docs/design/visual-direction.md](docs/design/visual-direction.md).
+
+## 1. Art Direction
+
+**Independent design publication × digital toy × serious engineering tool.**
+
+Miga means *crumb*: the tiny observable traces left behind whenever code changes a UI. Rather than turning the site into a bakery or a generic AI-SaaS landing page, the layout takes cues from print proof sheets, editorial margins, hand-drawn correction marks, paper cutouts, and tactile hardware switches.
+
+- **Recognizable without a logo**: warm cream proof paper, dark olive-charcoal ink outlines, pistachio-lime primary accent, and high-contrast semantic diff pills.
+- **Show, don't fake**: the Hero demonstrates all four diff types (`+ Added`, `− Removed`, `↔ Moved`, `~ Changed`) interactively in under five seconds; the Playground (*"Make a little mess."*) runs the real `createMiga()` engine live in the browser.
+- **Two visual registers**: expressive and tactile in the Hero and Playground; calm, quiet, and technically dense in Documentation.
+
+## 2. Color Palette & Semantic Tokens
+
+All semantic fills are paired with `#252820` ink text and explicit symbols (`+`, `−`, `~`, `↔`) so meaning never relies on color alone.
+
+| Token | Hex | Role | Contrast vs `#252820` Ink |
+| --- | --- | --- | --- |
+| `--paper` | `#F8F3E6` | Primary proof-sheet canvas | `12.9:1` (AAA) |
+| `--paper-crisp` | `#FFFDF8` | Inspected app window & clean surfaces | `14.1:1` (AAA) |
+| `--ink` | `#252820` | Primary copy, outlines (`1.5px`), solid shadows | — |
+| `--ink-soft` | `#505448` | Secondary editorial copy | `6.8:1` on Paper |
+| `--ink-muted` | `#63675B` | Quiet metadata & footnotes | `5.33:1` on Paper (`4.83:1` on Paper Warm) |
+| `--lime` | `#D9EA76` | Brand accent, primary CTA, `+ Added` | `10.6:1` (AAA) |
+| `--coral` | `#F3A494` | `− Removed` pills, hand-drawn underline | `7.4:1` (AAA) |
+| `--butter` | `#F7CD64` | `~ Modified` / spacing, How-it-works band, crumb fill | `9.8:1` (AAA) |
+| `--blue` | `#B3C4E8` | `↔ Moved` pills & motion traces | `8.6:1` (AAA) |
+
+### Explicit Anti-Patterns (Never Use)
+- Purple/indigo gradients, glowing dark-mode SaaS backgrounds, or glassmorphism (`backdrop-filter`).
+- Generic bento grids or nested cards-inside-cards.
+- 3D mascots or sticker clutter inside documentation sections.
+
+## 3. Typography & Licensing
+
+All three typefaces are open source under the **SIL Open Font License 1.1 (OFL-1.1)** and loaded with `display=swap` plus crisp system fallbacks:
+
+- **Display & Headings**: `Bricolage Grotesque` (`600`, `700`, `800`) — tight optical tracking (`-0.035em`), compact leading (`0.98–1.08`).
+- **Body & Docs**: `IBM Plex Sans` (`400`, `500`, `600`) — `16px` base, `1.62` line height, max measure `62ch`.
+- **Code & Technical Deltas**: `IBM Plex Mono` (`400`, `500`, `600`) with `font-variant-numeric: tabular-nums`.
+
+## 4. Surfaces, Outlines & Tactile Elevation
+
+- **Visible ink borders**: `1.5px solid #252820` on interactive controls, app windows, and diff panels; softer `1px solid rgba(37, 40, 32, 0.16)` hairline dividers inside calm documentation.
+- **Selective solid shadows**: `3px 3px 0 #252820` on tactile buttons and `4px 4px 0 #252820` on proof windows. No soft diffused drop shadows on editorial chrome.
+- **Visual separation**: the inspected app inside the Playground sits inside a crisp framed browser window (`#FFFDF8`, or `#171916` when toggled to Dark Stage) clearly separated from Miga's own `Changes (N)` review panel and optional Shadow DOM HUD.
+
+## 5. Brand Motif — Procedural Crumb
+
+A tiny organic SVG crumb (`#F7CD64` fill, `2px` `#252820` outline, two dark eyes + 2–3 tiny trailing crumbs):
+
+- Appears selectively in the Hero (*"follow the crumbs"*) and beside the Playground panel—never inside calm documentation.
+- Eyes subtly track pointer movement within a bounded `±2.5px` radius and spring-hop briefly when a diff lands.
+- Strictly decorative (`aria-hidden="true"`), never blocks reading or controls, and freezes cleanly under `prefers-reduced-motion: reduce`.
+
+## 6. Motion Language
+
+Native CSS and SVG only (zero animation libraries):
+
+- **Tactile press**: buttons translate `(2px, 2px)` and collapse their solid shadow from `3px` to `1px` (`110ms cubic-bezier(0.23, 1, 0.32, 1)`).
+- **Drawn annotations**: hand-drawn SVG callout arrows animate along `stroke-dashoffset` (`360ms cubic-bezier(0.23, 1, 0.32, 1)`) when toggling Hero `Before` / `After`.
+- **Leaving traces**: added elements pop in gently (`scale(0.96) -> 1`); removed ghosts remain visible as hatched coral outlines so the visitor sees what disappeared.
+- **Reduced motion**: `@media (prefers-reduced-motion: reduce)` disables transitions, keyframe hops, and pointer eye-tracking completely.

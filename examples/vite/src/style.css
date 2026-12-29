@@ -1,0 +1,152 @@
+:root {
+  --bg: #f7f6f2;
+  --surface: #ffffff;
+  --subtle: #f2f0ea;
+  --ink: #141413;
+  --secondary: #53524d;
+  --muted: #76746d;
+  --hairline: rgba(20, 20, 19, 0.12);
+  --focus: #38bdf8;
+  --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.hmr-shell {
+  width: min(760px, calc(100% - 40px));
+  margin: 40px auto 96px;
+}
+
+.hmr-header {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--hairline);
+  margin-bottom: 24px;
+}
+
+.hmr-eyebrow {
+  margin: 0 0 8px;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.hmr-header h1 {
+  margin: 0 0 8px;
+  font-size: 1.65rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.hmr-lead {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--secondary);
+}
+
+.hmr-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hmr-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: var(--subtle);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  font-size: 0.82rem;
+  color: var(--secondary);
+}
+
+.hmr-card {
+  padding: 8px;
+  background-color: rgb(255, 255, 255);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hmr-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.hmr-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hmr-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.hmr-price {
+  font-family: var(--mono);
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.hmr-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 5px;
+  background: #faf9f6;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+}
+
+.hmr-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.hmr-cta {
+  appearance: none;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--ink);
+  color: var(--bg);
+  font-family: var(--sans);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
