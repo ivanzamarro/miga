@@ -225,8 +225,8 @@ function buildPluginBootstrap(options?: MigaVitePluginOptions): string {
   }
   const serialized = JSON.stringify(config).replace(/</g, '\\u003c');
   return [
-    "import { createMiga } from 'miga';",
-    "import { attachVite } from 'miga/vite';",
+    "import { createMiga } from 'miga-ui';",
+    "import { attachVite } from 'miga-ui/vite';",
     `const cfg = ${serialized};`,
     'const root = cfg.rootSelector ? document.querySelector(cfg.rootSelector) : document.body;',
     'const miga = createMiga({ root, ignore: cfg.ignore, initialOpen: cfg.initialOpen });',

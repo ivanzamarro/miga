@@ -14,14 +14,14 @@ const COPY_RESET_MS = 1500;
 const SETUP_SNIPPETS = {
   vite: [
     "import { defineConfig } from 'vite';",
-    "import { migaVitePlugin } from 'miga/vite';",
+    "import { migaVitePlugin } from 'miga-ui/vite';",
     '',
     'export default defineConfig({',
     '  plugins: [migaVitePlugin()],',
     '});',
   ].join('\n'),
   webpack: [
-    "import { migaWebpackPlugin } from 'miga/webpack';",
+    "import { migaWebpackPlugin } from 'miga-ui/webpack';",
     '',
     'export default {',
     "  mode: 'development',",

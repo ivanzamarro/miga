@@ -84,11 +84,11 @@ if (app !== null) {
     resolve: {
       alias: [
         {
-          find: 'miga/vite',
+          find: 'miga-ui/vite',
           replacement: resolve(REPO_ROOT, 'src/adapters/vite.ts'),
         },
         {
-          find: 'miga',
+          find: 'miga-ui',
           replacement: resolve(REPO_ROOT, 'src/index.ts'),
         },
         {

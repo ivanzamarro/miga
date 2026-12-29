@@ -279,8 +279,8 @@ function buildPluginBootstrap(options?: MigaWebpackPluginOptions): string {
   }
   const serialized = JSON.stringify(config).replace(/</g, '\\u003c');
   return [
-    "import { createMiga } from 'miga';",
-    "import { attachWebpack } from 'miga/webpack';",
+    "import { createMiga } from 'miga-ui';",
+    "import { attachWebpack } from 'miga-ui/webpack';",
     `const cfg = ${serialized};`,
     'const hot = import.meta.webpackHot;',
     'if (hot) {',

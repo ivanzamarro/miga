@@ -466,8 +466,8 @@ describe('migaVitePlugin', () => {
     expect(scriptTag?.attrs).toEqual({ type: 'module', src: '/@miga/bootstrap' });
     expect(plugin.resolveId('/unrelated')).toBeUndefined();
     expect(plugin.load('/unrelated')).toBeUndefined();
-    expect(loaded).toContain("from 'miga'");
-    expect(loaded).toContain("from 'miga/vite'");
+    expect(loaded).toContain("from 'miga-ui'");
+    expect(loaded).toContain("from 'miga-ui/vite'");
     expect(loaded).toContain('createMiga');
     expect(loaded).toContain('const detach = attachVite');
     expect(loaded).toContain('import.meta.hot.dispose');

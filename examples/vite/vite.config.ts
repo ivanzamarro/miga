@@ -6,11 +6,11 @@ export default defineConfig({
   resolve: {
     alias: [
       {
-        find: 'miga/vite',
+        find: 'miga-ui/vite',
         replacement: resolve(import.meta.dirname, '../../src/adapters/vite.ts'),
       },
       {
-        find: 'miga',
+        find: 'miga-ui',
         replacement: resolve(import.meta.dirname, '../../src/index.ts'),
       },
       {

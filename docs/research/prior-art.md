@@ -49,7 +49,7 @@ Within this bounded search, no direct functional equivalent combining framework-
 ## 3. Three Concrete Differentiators
 
 1. **In-page semantic, geometric, and computed-style diff (not pixel diffing or render flashing):** Compares bounded before/after DOM snapshots to overlay additions, removals, moves, resizes (with ancestor-shift grouping and configurable pixel tolerance), and whitelisted computed-style deltas directly on the live page—detecting CSS-only HMR updates that emit no `MutationObserver` records.
-2. **Framework-agnostic pure core with decoupled HMR settle lifecycle:** Keeps diffing pure, SSR-safe, and zero-dependency (`src/core/`), exposes a manual capture API for any stack, and isolates automatic Vite/Webpack HMR triggering (`miga/vite`, `miga/webpack`) with explicit async settling and comparison status tagging (`manual`, `settled`, `timeout`, `full-reload`).
+2. **Framework-agnostic pure core with decoupled HMR settle lifecycle:** Keeps diffing pure, SSR-safe, and zero-dependency (`src/core/`), exposes a manual capture API for any stack, and isolates automatic Vite/Webpack HMR triggering (`miga-ui/vite`, `miga-ui/webpack`) with explicit async settling and comparison status tagging (`manual`, `settled`, `timeout`, `full-reload`).
 3. **Privacy-by-default, agent-ready structured evidence:** Never captures input values, free text, cookies, raw HTML, or arbitrary attributes by default; renders inside an isolated Shadow DOM; and exports versioned JSON (`schemaVersion`) plus plain-text summaries strictly in-browser for both human developers and coding agents.
 
 ## 4. License Hygiene

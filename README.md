@@ -4,8 +4,8 @@
 
 Miga overlays observable UI changes (added, removed, moved, resized elements, and whitelisted computed-style deltas) directly onto your live page during frontend development. Instead of comparing off-context screenshots or scanning diffs after an agent or HMR update, you inspect grouped element deltas in context, step through recent edits, flag regressions, and copy a structured Markdown brief straight back to your coding agent.
 
-- **Pure, SSR-safe core** (`miga/core`): immutable snapshots, four-tier identity matching with ambiguity detection, geometric tolerances, element grouping with observable uniform-shift folding, bounded edit history, and JSON/text/agent-prompt exporters.
-- **Zero runtime dependencies**: ESM + TypeScript declarations (`16.90 kB` gzip full browser overlay; `1.14 kB` gzip Vite plugin & HMR adapter; `1.56 kB` gzip Webpack 5 plugin & HMR adapter; pure `miga/core` subpath).
+- **Pure, SSR-safe core** (`miga-ui/core`): immutable snapshots, four-tier identity matching with ambiguity detection, geometric tolerances, element grouping with observable uniform-shift folding, bounded edit history, and JSON/text/agent-prompt exporters.
+- **Zero runtime dependencies**: ESM + TypeScript declarations (`16.90 kB` gzip full browser overlay; `1.14 kB` gzip Vite plugin & HMR adapter; `1.56 kB` gzip Webpack 5 plugin & HMR adapter; pure `miga-ui/core` subpath).
 - **4K-ready Playful Editorial Shadow DOM inspector**: draggable and resizable floating window (`A−`/`A+` zoom), zero `backdrop-filter` GPU blur, GPU-composited `translate3d` scroll, single-row kind filters, checkerboard-backed color swatches, hatched removal ghosts, SVG movement connectors, Time-Travel Lite edit stepper, pinned baseline toggle, and one-click **Flag + Copy for Agent**.
 - **Privacy by default**: never captures `<input>`/`<textarea>`/`<select>` values, free text, cookies, `localStorage`, raw HTML, or arbitrary attributes; redacts sensitive tokens in selectors; makes zero network requests.
 
@@ -14,9 +14,9 @@ Miga overlays observable UI changes (added, removed, moved, resized elements, an
 ## Quick Start
 
 ```bash
-pnpm add -D miga
+pnpm add -D miga-ui
 # or
-npm install -D miga
+npm install -D miga-ui
 ```
 
 ### One-Line Vite Plugin (Recommended)
@@ -25,7 +25,7 @@ Add `migaVitePlugin()` to `vite.config.ts`. It sets `apply: 'serve'` so it runs 
 
 ```ts
 import { defineConfig } from 'vite';
-import { migaVitePlugin } from 'miga/vite';
+import { migaVitePlugin } from 'miga-ui/vite';
 
 export default defineConfig({
   plugins: [
@@ -46,8 +46,8 @@ export default defineConfig({
 If you prefer wiring HMR manually inside client entry code:
 
 ```ts
-import { createMiga } from 'miga';
-import { attachVite } from 'miga/vite';
+import { createMiga } from 'miga-ui';
+import { attachVite } from 'miga-ui/vite';
 
 if (import.meta.hot) {
   const miga = createMiga({
@@ -67,7 +67,7 @@ if (import.meta.hot) {
 Add `migaWebpackPlugin()` to `webpack.config.ts` / `webpack.config.mjs`. It skips injection unless `mode === 'development'` and the target is non-Node/browser, adding **zero bytes** to production or SSR bundles:
 
 ```ts
-import { migaWebpackPlugin } from 'miga/webpack';
+import { migaWebpackPlugin } from 'miga-ui/webpack';
 
 export default {
   mode: 'development',
@@ -84,7 +84,7 @@ export default {
 };
 ```
 
-For manual Webpack HMR wiring (`import.meta.webpackHot` or `module.hot`), use `attachWebpack(miga, hot, { quietMs, timeoutMs })` from `miga/webpack`.
+For manual Webpack HMR wiring (`import.meta.webpackHot` or `module.hot`), use `attachWebpack(miga, hot, { quietMs, timeoutMs })` from `miga-ui/webpack`.
 
 ### Agent Self-Check Skill (Optional, Dev-Only)
 
@@ -95,7 +95,7 @@ When `migaVitePlugin()` or `migaWebpackPlugin()` is active in dev, it also expos
 ### Manual Capture, Time-Travel Lite & Agent Export (Framework-Agnostic)
 
 ```ts
-import { createMiga, groupDiffForReview } from 'miga';
+import { createMiga, groupDiffForReview } from 'miga-ui';
 
 const miga = createMiga({
   root: document.querySelector('#app'),
@@ -123,7 +123,7 @@ miga.clearBaseline();
 miga.dispose();
 ```
 
-### Headless Pure Core (`miga/core`)
+### Headless Pure Core (`miga-ui/core`)
 
 Import pure diffing, grouping, edit history, and exporters in Node, SSR, or CI without touching browser globals or bundling the Shadow DOM overlay:
 
@@ -133,7 +133,7 @@ import {
   exportAgentPrompt,
   exportJsonReport,
   groupDiffForReview,
-} from 'miga/core';
+} from 'miga-ui/core';
 ```
 
 ## Demos & GitHub Pages Showcase

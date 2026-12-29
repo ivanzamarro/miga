@@ -157,8 +157,8 @@ async function startWebpackWorkspace(): Promise<WebpackWorkspace> {
     resolve: {
       modules: [resolve(REPO_ROOT, 'node_modules'), 'node_modules'],
       alias: {
-        'miga/webpack': resolve(REPO_ROOT, 'dist/adapters/webpack.js'),
-        miga$: resolve(REPO_ROOT, 'dist/index.js'),
+        'miga-ui/webpack': resolve(REPO_ROOT, 'dist/adapters/webpack.js'),
+        'miga-ui$': resolve(REPO_ROOT, 'dist/index.js'),
       },
     },
     resolveLoader: {
@@ -391,8 +391,8 @@ test('migaWebpackPlugin injects zero bytes in Webpack production mode', async ()
       resolve: {
         modules: [resolve(REPO_ROOT, 'node_modules'), 'node_modules'],
         alias: {
-          'miga/webpack': resolve(REPO_ROOT, 'dist/adapters/webpack.js'),
-          miga$: resolve(REPO_ROOT, 'dist/index.js'),
+          'miga-ui/webpack': resolve(REPO_ROOT, 'dist/adapters/webpack.js'),
+          'miga-ui$': resolve(REPO_ROOT, 'dist/index.js'),
         },
       },
       resolveLoader: {

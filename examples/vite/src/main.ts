@@ -1,7 +1,7 @@
 // Vite HMR entry mounting the live view and attaching Miga's automatic Vite adapter.
 /// <reference types="vite/client" />
-import { createMiga, type Diff, type MigaInstance } from 'miga';
-import { attachVite } from 'miga/vite';
+import { createMiga, type Diff, type MigaInstance } from 'miga-ui';
+import { attachVite } from 'miga-ui/vite';
 import './style.css';
 import { renderView } from './view.ts';
 

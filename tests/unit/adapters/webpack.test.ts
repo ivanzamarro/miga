@@ -643,8 +643,8 @@ describe('migaWebpackPlugin', () => {
     expect(calls[0]?.context).toBe('/project');
     expect(calls[0]?.options).toEqual({});
     expect(calls[0]?.appliedTo).toBe(compiler);
-    expect(script).toContain("from 'miga'");
-    expect(script).toContain("from 'miga/webpack'");
+    expect(script).toContain("from 'miga-ui'");
+    expect(script).toContain("from 'miga-ui/webpack'");
     expect(script).toContain('createMiga');
     expect(script).toContain('attachWebpack');
     expect(script).toContain('import.meta.webpackHot');
