@@ -585,4 +585,31 @@ describe('createDevHook (Latest, Session, and Pinned baseline references)', () =
     dev.dispose();
     miga.dispose();
   });
+
+  it('exposes unique per-controller sessionId and W3C navigationType to distinguish post-reload sessions', () => {
+    const navSpy = vi
+      .spyOn(performance, 'getEntriesByType')
+      .mockReturnValueOnce([{ type: 'navigate' } as unknown as PerformanceEntry])
+      .mockReturnValueOnce([{ type: 'reload' } as unknown as PerformanceEntry]);
+
+    const miga1 = createMiga();
+    const dev1 = createDevHook(miga1);
+    const s1 = dev1.hook.getStatus();
+
+    const miga2 = createMiga();
+    const dev2 = createDevHook(miga2);
+    const s2 = dev2.hook.getStatus();
+
+    expect(s1.sessionId).toMatch(/^miga-[a-z0-9]+-\d+$/);
+    expect(s2.sessionId).toMatch(/^miga-[a-z0-9]+-\d+$/);
+    expect(s2.sessionId).not.toBe(s1.sessionId);
+    expect(s1.navigationType).toBe('navigate');
+    expect(s2.navigationType).toBe('reload');
+
+    navSpy.mockRestore();
+    dev1.dispose();
+    dev2.dispose();
+    miga1.dispose();
+    miga2.dispose();
+  });
 });

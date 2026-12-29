@@ -51,11 +51,14 @@ When the developer leaves the dev tab open without pinning a baseline:
 
 ### Fail-Closed Continuity Checks
 
-Always check `status` (top-level `status.continuityBroken` and per-reference `status.latest` / `status.baseline` / `status.cumulative`) before trusting a zero-change result:
+Always check `status` (top-level `status.sessionId`, `status.navigationType`, `status.continuityBroken`, and per-reference `status.latest` / `status.baseline` / `status.cumulative`) before trusting a zero-change result:
 
 - `report === null` -> no HMR diff settled yet (or no pinned baseline).
 - `ref.comparable === false` (`full-reload` or `viewport-changed`) -> **unverified by Miga**.
-- `status.continuityBroken === true` -> a `full-reload` broke continuity; Miga does not silently reset the session baseline.
+- `status.continuityBroken === true` -> an in-page `full-reload` event fired; Miga does not silently reset the session baseline.
+- **Document reload continuity (`sessionId` + `navigationType`)**: When Vite or Webpack executes a real full page reload, the browser destroys the document and creates a brand-new controller (`continuityBroken: false`, `historyCount: 0`, fresh post-reload `sessionBaseline`). Do **not** rely on `continuityBroken` alone:
+  - Compare `status.sessionId` across reads: a new `sessionId` proves the previous controller was destroyed.
+  - Check `status.navigationType === 'reload'`: even without an earlier read, `'reload'` indicates this document started after a reload, so `cumulative` only covers edits made after that reload.
 - `ref.settleReason === 'timeout'` -> DOM was still mutating when the settle window expired; never report clean.
 - `ref.truncated === true` -> snapshot hit `maxNodes` (`1000`), `maxDepth` (`32`), or `maxTimeMs` (`100`).
 

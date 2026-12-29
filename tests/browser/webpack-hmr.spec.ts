@@ -339,13 +339,14 @@ test('migaWebpackPlugin detects CSS-only and JS/DOM HMR edits, redacts inputs, a
       'utf8',
     );
     await reloadPromise;
-    await page.waitForFunction(() => window.__MIGA__ !== undefined);
+    await page.waitForFunction(() => window.__MIGA__?.getStatus().hasSessionBaseline === true);
     const afterReload = await page.evaluate(() => {
       const raw = sessionStorage.getItem('miga-wp-full-reload');
       return {
         frozenAfterReload: Object.isFrozen(window.__MIGA__),
         reportAfterReload:
           window.__MIGA__ !== undefined ? window.__MIGA__.getLastReport() : 'missing',
+        statusAfterReload: window.__MIGA__?.getStatus() ?? null,
         beforeUnload:
           raw !== null
             ? (JSON.parse(raw) as { report: ExportReport | null; prompt: string | null })
@@ -423,6 +424,9 @@ test('migaWebpackPlugin detects CSS-only and JS/DOM HMR edits, redacts inputs, a
     expect(afterReload.beforeUnload?.prompt).toContain('## UI diff incomplete (full-reload)');
     expect(afterReload.frozenAfterReload).toBe(true);
     expect(afterReload.reportAfterReload).toBeNull();
+    expect(afterJsEdit.status?.navigationType).toBe('navigate');
+    expect(afterReload.statusAfterReload?.sessionId).not.toBe(afterJsEdit.status?.sessionId);
+    expect(afterReload.statusAfterReload?.navigationType).toBe('reload');
     expect(errors).toEqual([]);
   } finally {
     await workspace.close();
@@ -444,8 +448,8 @@ test('migaWebpackPlugin injects zero bytes in Webpack production mode', async ()
       resolve: {
         modules: [resolve(REPO_ROOT, 'node_modules'), 'node_modules'],
         alias: {
-          'miga/webpack': resolve(REPO_ROOT, 'dist/adapters/webpack.js'),
-          miga$: resolve(REPO_ROOT, 'dist/index.js'),
+          'miga-ui/webpack': resolve(REPO_ROOT, 'dist/adapters/webpack.js'),
+          'miga-ui$': resolve(REPO_ROOT, 'dist/index.js'),
         },
       },
       resolveLoader: {

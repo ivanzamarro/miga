@@ -375,6 +375,7 @@ test('migaVitePlugin exposes frozen read-only globalThis.__MIGA__ hook across sh
       keys: window.__MIGA__ !== undefined ? Object.keys(window.__MIGA__).sort() : [],
       report: window.__MIGA__ !== undefined ? window.__MIGA__.getLastReport() : 'missing',
       prompt: window.__MIGA__ !== undefined ? window.__MIGA__.getLastPrompt() : 'missing',
+      status: window.__MIGA__?.getStatus() ?? null,
     }));
     const cssPath = join(workspace.dir, 'src/style.css');
     const cssBefore = readFileSync(cssPath, 'utf8');
@@ -386,6 +387,7 @@ test('migaVitePlugin exposes frozen read-only globalThis.__MIGA__ hook across sh
     const afterCssEdit = await page.evaluate(() => ({
       report: window.__MIGA__?.getLastReport() ?? null,
       prompt: window.__MIGA__?.getLastPrompt() ?? null,
+      status: window.__MIGA__?.getStatus() ?? null,
     }));
     await page.evaluate(() => {
       window.addEventListener('beforeunload', () => {
@@ -394,6 +396,7 @@ test('migaVitePlugin exposes frozen read-only globalThis.__MIGA__ hook across sh
           JSON.stringify({
             report: window.__MIGA__?.getLastReport() ?? null,
             prompt: window.__MIGA__?.getLastPrompt() ?? null,
+            status: window.__MIGA__?.getStatus() ?? null,
           }),
         );
       });
@@ -407,22 +410,39 @@ test('migaVitePlugin exposes frozen read-only globalThis.__MIGA__ hook across sh
       'utf8',
     );
     await reloadPromise;
-    await page.waitForFunction(() => window.__MIGA__ !== undefined);
+    await page.waitForFunction(() => window.__MIGA__?.getStatus().hasSessionBaseline === true);
     const afterReload = await page.evaluate(() => {
       const raw = sessionStorage.getItem('miga-plugin-full-reload');
       const parsed =
         raw !== null
-          ? (JSON.parse(raw) as { report: ExportReport | null; prompt: string | null })
+          ? (JSON.parse(raw) as {
+              report: ExportReport | null;
+              prompt: string | null;
+              status: { sessionId: string; continuityBroken: boolean } | null;
+            })
           : null;
       return {
         frozenAfterReload: Object.isFrozen(window.__MIGA__),
         reportAfterReload:
           window.__MIGA__ !== undefined ? window.__MIGA__.getLastReport() : 'missing',
+        statusAfterReload: window.__MIGA__?.getStatus() ?? null,
         beforeUnload: parsed,
       };
     });
 
-    expect(initialHook).toEqual({
+    // Trigger one more CSS HMR edit AFTER the real full-reload to confirm post-reload status honesty.
+    writeFileSync(cssPath, cssAfter.replace('gap: 32px;', 'gap: 44px;'), 'utf8');
+    await page.waitForFunction(() => (window.__MIGA__?.getStatus().historyCount ?? 0) >= 1);
+    const afterPostReloadEdit = await page.evaluate(() => ({
+      status: window.__MIGA__?.getStatus() ?? null,
+    }));
+
+    expect({
+      frozen: initialHook.frozen,
+      keys: initialHook.keys,
+      report: initialHook.report,
+      prompt: initialHook.prompt,
+    }).toEqual({
       frozen: true,
       keys: [
         'getBaselinePrompt',
@@ -436,6 +456,9 @@ test('migaVitePlugin exposes frozen read-only globalThis.__MIGA__ hook across sh
       report: null,
       prompt: null,
     });
+    expect(initialHook.status?.navigationType).toBe('navigate');
+    expect(afterCssEdit.status?.sessionId).toBe(initialHook.status?.sessionId);
+    expect(afterCssEdit.status?.navigationType).toBe('navigate');
     expect(afterCssEdit.report?.comparable).toBe(true);
     expect(afterCssEdit.report?.settleReason).toBe('settled');
     expect(afterCssEdit.report?.changes).toContainEqual(
@@ -463,8 +486,14 @@ test('migaVitePlugin exposes frozen read-only globalThis.__MIGA__ hook across sh
     expect(afterReload.beforeUnload?.report?.settleReason).toBe('full-reload');
     expect(afterReload.beforeUnload?.report?.incomparableReason).toBe('full-reload');
     expect(afterReload.beforeUnload?.prompt).toContain('## UI diff incomplete (full-reload)');
+    expect(afterReload.beforeUnload?.status?.continuityBroken).toBe(true);
     expect(afterReload.frozenAfterReload).toBe(true);
     expect(afterReload.reportAfterReload).toBeNull();
+    expect(afterReload.statusAfterReload?.sessionId).not.toBe(initialHook.status?.sessionId);
+    expect(afterReload.statusAfterReload?.navigationType).toBe('reload');
+    expect(afterPostReloadEdit.status?.sessionId).toBe(afterReload.statusAfterReload?.sessionId);
+    expect(afterPostReloadEdit.status?.sessionId).not.toBe(initialHook.status?.sessionId);
+    expect(afterPostReloadEdit.status?.navigationType).toBe('reload');
     expect(errors).toEqual([]);
   } finally {
     await workspace.close();

@@ -95,7 +95,7 @@ When `migaVitePlugin()` or `migaWebpackPlugin()` is active in dev, it exposes a 
 - `getLastReport()` / `getLastPrompt()` — latest settled HMR tick.
 - `getBaselineReport()` / `getBaselinePrompt()` — diff from the human-pinned baseline, or `null`.
 - `getCumulativeReport()` / `getCumulativePrompt()` — diff from the automatic session-start snapshot, or `null` (independent of edit-history rotation; note it may include pre-task edits made earlier in the same tab).
-- `getStatus()` — availability, origin, comparability, `settleReason`, `incomparableReason`, `truncated`, `continuityBroken`, and `historyCount`.
+- `getStatus()` — `sessionId`, `navigationType` (`'navigate' | 'reload' | ...`), availability, origin, comparability, `settleReason`, `incomparableReason`, `truncated`, `continuityBroken`, and `historyCount`.
 
 Browser-capable coding agents (Playwright, Chrome DevTools MCP, or any browser runner) can use [skills/miga/SKILL.md](https://github.com/ivanzamarro/miga/blob/main/skills/miga/SKILL.md) to run one read-only `eval` after UI edits and catch unintended shared-CSS or multi-tick regressions before reporting done—without daemons, MCP servers, receipt protocols, or raw transcript access. See [docs/guides/agent-workflows.md](https://github.com/ivanzamarro/miga/blob/main/docs/guides/agent-workflows.md) for multi-file, reviewer-agent, and multi-viewport Playwright workflows.
 

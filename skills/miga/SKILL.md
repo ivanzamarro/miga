@@ -15,7 +15,7 @@ Verify UI and CSS edits against Miga's redacted HMR diff when a browser tab was 
 - **Pinned task baseline**: `getBaselineReport()` / `getBaselinePrompt()` — diff from the human-pinned baseline, or `null` if no baseline is pinned.
 - **Session cumulative baseline**: `getCumulativeReport()` / `getCumulativePrompt()` — diff from the dev tab's automatic initial capture, or `null` before any HMR update settles.
   - **Scope warning**: Session baseline is **not** a task baseline. It may contain edits made in the same browser tab before your current task started. Never assume every session change came from your edits.
-- **Reference status**: `getStatus()` — availability, origin, comparability, `settleReason`, `incomparableReason`, `truncated`, `continuityBroken`, and `historyCount`.
+- **Reference status**: `getStatus()` — `sessionId`, `navigationType`, availability, origin, comparability, `settleReason`, `incomparableReason`, `truncated`, `continuityBroken`, and `historyCount`.
 
 ## Workflow (1 Extra Tool Call)
 
@@ -37,8 +37,11 @@ Verify UI and CSS edits against Miga's redacted HMR diff when a browser tab was 
    - Inspect `latest` for the edit you just saved.
    - Inspect `baseline` whenever `status.hasPinnedBaseline === true` (the human pinned the exact starting point for this task).
    - Inspect `cumulative` across multi-file or multi-tick edits to catch regressions introduced in earlier HMR ticks that no longer appear in `latest` (keeping the pre-task caveat in mind).
-3. **Fail closed on incomplete or broken evidence**:
-   - Check `status.continuityBroken` and the target reference's status (`status.latest`, `status.baseline`, or `status.cumulative`).
+3. **Fail closed on incomplete, broken, or post-reload evidence**:
+   - Check `status.sessionId`, `status.navigationType`, `status.continuityBroken`, and the target reference's status (`status.latest`, `status.baseline`, or `status.cumulative`).
+   - A full page reload destroys the document and boots a fresh controller with `continuityBroken === false` and a new `sessionId`:
+     - If `status.sessionId` changed since an earlier read, continuity across your edits was broken by a full reload.
+     - If `status.navigationType === 'reload'`, this session started after a page reload — never assume `cumulative` covers edits made before that reload.
    - If the target prompt/report is `null`, `ref.comparable === false` (`full-reload` or `viewport-changed`), `status.continuityBroken === true`, `ref.settleReason === 'timeout'`, or `ref.truncated === true`, state explicitly that the edit is **unverified or incomplete in Miga** and cite the reason.
    - Never present a timed-out, truncated, or post-full-reload result as clean evidence.
 4. Inspect reported `changes` for unintended collateral damage:

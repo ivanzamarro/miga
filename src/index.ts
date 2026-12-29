@@ -165,6 +165,8 @@ export interface MigaInstance {
 
 export type DevReferenceOrigin = 'latest-hmr' | 'pinned-baseline' | 'session-start';
 
+export type DevNavigationType = 'navigate' | 'reload' | 'back_forward' | 'prerender' | 'unknown';
+
 export interface DevReferenceStatus {
   readonly available: boolean;
   readonly origin: DevReferenceOrigin;
@@ -175,6 +177,8 @@ export interface DevReferenceStatus {
 }
 
 export interface MigaDevStatus {
+  readonly sessionId: string;
+  readonly navigationType: DevNavigationType;
   readonly historyCount: number;
   readonly hasSessionBaseline: boolean;
   readonly hasPinnedBaseline: boolean;
@@ -563,7 +567,40 @@ function recordBrokenSnapshots(
   }
 }
 
+const VALID_NAV_TYPES: ReadonlySet<DevNavigationType> = new Set([
+  'navigate',
+  'reload',
+  'back_forward',
+  'prerender',
+]);
+
+let devSessionSeq = 0;
+
+function createDevSessionId(): string {
+  devSessionSeq += 1;
+  const origin =
+    typeof performance !== 'undefined' && typeof performance.timeOrigin === 'number'
+      ? Math.round(performance.timeOrigin)
+      : Date.now();
+  return `miga-${origin.toString(36)}-${devSessionSeq}`;
+}
+
+function readNavigationType(): DevNavigationType {
+  if (typeof performance === 'undefined' || typeof performance.getEntriesByType !== 'function') {
+    return 'unknown';
+  }
+  const entry = performance.getEntriesByType('navigation')[0] as
+    | { readonly type?: unknown }
+    | undefined;
+  const raw = entry?.type;
+  return typeof raw === 'string' && VALID_NAV_TYPES.has(raw as DevNavigationType)
+    ? (raw as DevNavigationType)
+    : 'unknown';
+}
+
 export function createDevHook(miga: MigaInstance): MigaDevHookController {
+  const sessionId = createDevSessionId();
+  const navigationType = readNavigationType();
   let sessionBaseline: Snapshot | null = null;
   let lastDiff: Diff | null = null;
   let lastAfter: Snapshot | null = null;
@@ -646,6 +683,8 @@ export function createDevHook(miga: MigaInstance): MigaDevHookController {
       const history = miga.getHistory();
       const latest = !disposed ? lastDiff : null;
       return {
+        sessionId,
+        navigationType,
         historyCount: disposed ? 0 : history.entries.length,
         hasSessionBaseline: !disposed && sessionBaseline !== null,
         hasPinnedBaseline: !disposed && history.pinnedBaseline !== null,
