@@ -126,6 +126,7 @@ pre {
 .site-nav a {
   padding: 5px 10px;
   border-radius: 7px;
+  white-space: nowrap;
   transition: background-color 140ms var(--ease-out);
 }
 
@@ -1502,6 +1503,7 @@ pre {
 
 .docs-lead code,
 .doc-caption code,
+.agent-steps code,
 .ladder-desc code,
 .metrics-note code,
 .ledger-row code,
@@ -1632,6 +1634,118 @@ pre {
   font-size: 0.92rem;
   line-height: 1.56;
   color: var(--ink-soft);
+}
+
+/* Working with Coding Agents */
+.agent-tracks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-bottom: 30px;
+}
+
+.agent-track {
+  padding: 24px 24px 22px;
+  border: 1.5px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper-crisp);
+  box-shadow: var(--shadow-btn);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.agent-track-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.agent-track-meta {
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.agent-track-title {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.24rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+}
+
+.agent-steps {
+  margin: 0;
+  padding: 0 0 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  font-size: 0.93rem;
+  line-height: 1.58;
+  color: var(--ink-soft);
+}
+
+.agent-steps li::marker {
+  font-family: var(--mono);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.agent-steps strong {
+  color: var(--ink);
+}
+
+.agent-code-pair {
+  margin-top: 6px;
+}
+
+.agent-contract-list {
+  margin: 0;
+  padding: 8px 18px 14px;
+  display: flex;
+  flex-direction: column;
+}
+
+.agent-contract-row {
+  display: grid;
+  grid-template-columns: 146px minmax(0, 1fr);
+  gap: 14px;
+  padding: 11px 0;
+  border-top: 1px solid rgba(248, 243, 230, 0.14);
+  font-size: 0.86rem;
+  line-height: 1.52;
+}
+
+.agent-contract-row:first-child {
+  border-top: 0;
+}
+
+.agent-contract-row dt {
+  font-weight: 600;
+  color: var(--paper);
+}
+
+.agent-contract-row dt code {
+  color: var(--lime);
+  font-size: 0.92em;
+}
+
+.agent-contract-row dd {
+  margin: 0;
+  color: rgba(248, 243, 230, 0.84);
+}
+
+.agent-contract-row dd code {
+  color: var(--paper);
+  background: rgba(248, 243, 230, 0.11);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.88em;
 }
 
 /* Identity ladder & measured metrics */
@@ -1852,6 +1966,7 @@ pre {
   .workbench-head,
   .workbench-grid,
   .docs-two-up,
+  .agent-tracks,
   .ledger-grid {
     grid-template-columns: 1fr;
   }
@@ -1988,9 +2103,18 @@ pre {
     border-bottom: 0;
   }
 
-  .ledger-row {
+  .ledger-row,
+  .agent-contract-row {
     grid-template-columns: 1fr;
     gap: 4px;
+  }
+
+  .agent-track {
+    padding: 18px 16px;
+  }
+
+  .agent-contract-list {
+    padding: 6px 14px 12px;
   }
 
   .how-divider {
@@ -2025,6 +2149,27 @@ pre {
 }
 
 @media (max-width: 480px) {
+  .header-inner {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding: 8px 0;
+    min-height: auto;
+  }
+
+  .site-nav {
+    flex-wrap: wrap;
+    gap: 3px;
+    font-size: 0.78rem;
+  }
+
+  .site-nav a {
+    padding: 3px 6px;
+  }
+
+  .site-nav a.nav-pill {
+    padding: 3px 8px;
+  }
+
   .doc-code-chrome {
     gap: 6px;
     padding: 7px 10px;

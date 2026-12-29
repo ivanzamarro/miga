@@ -30,6 +30,22 @@ const SETUP_SNIPPETS = {
   ].join('\n'),
 } as const;
 
+const AGENT_SNIPPETS = {
+  eval: [
+    '(() => ({',
+    '  report: globalThis.__MIGA__?.getLastReport() ?? null,',
+    '  prompt: globalThis.__MIGA__?.getLastPrompt() ?? null,',
+    '}))()',
+  ].join('\n'),
+  skill: [
+    '<!-- In AGENTS.md or CLAUDE.md -->',
+    'After UI or CSS edits on a running Vite/Webpack dev page,',
+    'follow `node_modules/miga-ui/skills/miga/SKILL.md` and run',
+    'one read-only eval against `globalThis.__MIGA__` before',
+    'reporting done.',
+  ].join('\n'),
+} as const;
+
 interface PlaygroundMutations {
   added: boolean;
   removed: boolean;
@@ -559,27 +575,62 @@ function initHeroProof(): void {
   afterBtn.addEventListener('click', () => setHeroState('after'));
 }
 
-function initDocsSnippet(copier: ClipboardCopier): void {
-  const tabVite = document.getElementById('tab-vite');
-  const tabWebpack = document.getElementById('tab-webpack');
-  const codeEl = document.getElementById('setup-snippet-code');
-  const copyBtn = document.getElementById('btn-copy-snippet') as HTMLButtonElement | null;
-  if (tabVite === null || tabWebpack === null || codeEl === null || copyBtn === null) {
+function initTabbedSnippet<K extends string>(
+  copier: ClipboardCopier,
+  config: {
+    readonly snippets: Readonly<Record<K, string>>;
+    readonly tabs: ReadonlyArray<{ readonly key: K; readonly id: string }>;
+    readonly codeId: string;
+    readonly copyId: string;
+    readonly initial: K;
+  },
+): void {
+  const codeEl = document.getElementById(config.codeId);
+  const copyBtn = document.getElementById(config.copyId) as HTMLButtonElement | null;
+  const tabEls = config.tabs
+    .map((tab) => ({ key: tab.key, el: document.getElementById(tab.id) }))
+    .filter((entry): entry is { key: K; el: HTMLElement } => entry.el !== null);
+  if (codeEl === null || copyBtn === null || tabEls.length !== config.tabs.length) {
     return;
   }
-  let activeTab: 'vite' | 'webpack' = 'vite';
-  const selectTab = (tab: 'vite' | 'webpack'): void => {
-    activeTab = tab;
-    codeEl.textContent = SETUP_SNIPPETS[tab];
-    tabVite.classList.toggle('is-active', tab === 'vite');
-    tabVite.setAttribute('aria-pressed', String(tab === 'vite'));
-    tabWebpack.classList.toggle('is-active', tab === 'webpack');
-    tabWebpack.setAttribute('aria-pressed', String(tab === 'webpack'));
+  let activeKey: K = config.initial;
+  const selectTab = (key: K): void => {
+    activeKey = key;
+    codeEl.textContent = config.snippets[key];
+    for (const entry of tabEls) {
+      const isActive = entry.key === key;
+      entry.el.classList.toggle('is-active', isActive);
+      entry.el.setAttribute('aria-pressed', String(isActive));
+    }
   };
-  tabVite.addEventListener('click', () => selectTab('vite'));
-  tabWebpack.addEventListener('click', () => selectTab('webpack'));
+  for (const entry of tabEls) {
+    entry.el.addEventListener('click', () => selectTab(entry.key));
+  }
   copyBtn.addEventListener('click', () => {
-    copier.copy(copyBtn, SETUP_SNIPPETS[activeTab], 'Copied', 'Copy');
+    copier.copy(copyBtn, config.snippets[activeKey], 'Copied', 'Copy');
+  });
+}
+
+function initDocsSnippets(copier: ClipboardCopier): void {
+  initTabbedSnippet(copier, {
+    snippets: SETUP_SNIPPETS,
+    tabs: [
+      { key: 'vite', id: 'tab-vite' },
+      { key: 'webpack', id: 'tab-webpack' },
+    ],
+    codeId: 'setup-snippet-code',
+    copyId: 'btn-copy-snippet',
+    initial: 'vite',
+  });
+  initTabbedSnippet(copier, {
+    snippets: AGENT_SNIPPETS,
+    tabs: [
+      { key: 'eval', id: 'tab-agent-eval' },
+      { key: 'skill', id: 'tab-agent-skill' },
+    ],
+    codeId: 'agent-snippet-code',
+    copyId: 'btn-copy-agent-snippet',
+    initial: 'eval',
   });
 }
 
@@ -590,7 +641,7 @@ function hasActiveMutation(state: Readonly<PlaygroundMutations>): boolean {
 function initShowcase(): void {
   const copier = createClipboardCopier();
   initHeroProof();
-  initDocsSnippet(copier);
+  initDocsSnippets(copier);
   const stopEyes = initCrumbEyes();
 
   const specimenRoot = document.getElementById('specimen-root');

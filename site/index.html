@@ -26,6 +26,7 @@
         <nav class="site-nav" aria-label="Primary">
           <a class="nav-pill" href="#playground">Playground</a>
           <a href="#setup">Setup</a>
+          <a href="#agents">Agents</a>
           <a href="#how-it-works">Docs</a>
           <a
             href="https://github.com/ivanzamarro/miga"
@@ -668,6 +669,166 @@ Unflagged: 2 other changed elements omitted.</code></pre>
               <p class="doc-caption">
                 Observable before/after evidence only—no cropped screenshots, no free-text forms,
                 and zero private input values pasted into chat.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- WORKING WITH CODING AGENTS -->
+      <section id="agents" class="docs-section" aria-labelledby="agents-heading">
+        <div class="shell docs-shell">
+          <div class="docs-intro">
+            <p class="docs-eyebrow">Documentation · Working with Agents</p>
+            <h2 id="agents-heading" class="docs-title">Built for the human + agent UI loop.</h2>
+            <p class="docs-lead">
+              Coding agents edit components and CSS fast, while git diffs rarely reveal which
+              sibling shifted or which shared rule bled across the page. Miga closes the loop in
+              <strong>both directions</strong>: visual review for humans, and a single read-only
+              self-check for browser-capable agents.
+            </p>
+          </div>
+
+          <div class="agent-tracks">
+            <article class="agent-track">
+              <div class="agent-track-head">
+                <span class="diff-pill pill-added">01 · Human → Agent</span>
+                <span class="agent-track-meta">Review &amp; steer</span>
+              </div>
+              <h3 class="agent-track-title">Spot regressions, flag them, paste the brief.</h3>
+              <ol class="agent-steps">
+                <li>
+                  <strong>Agent edits code.</strong> Vite or Webpack HMR updates the open tab and
+                  Miga captures the before/after DOM diff automatically.
+                </li>
+                <li>
+                  <strong>Inspect in context.</strong> See added, removed, moved, resized, and
+                  restyled elements directly on the page—or step through recent edits with
+                  Time-Travel Lite.
+                </li>
+                <li>
+                  <strong>Flag &amp; Copy for Agent.</strong> Mark unintended changes with
+                  <code>Flag</code> and paste a compact Markdown diff into Claude Code, Codex,
+                  Cursor, or any chat—no screenshots or form inputs required.
+                </li>
+              </ol>
+            </article>
+
+            <article class="agent-track">
+              <div class="agent-track-head">
+                <span class="diff-pill pill-moved">02 · Agent → Browser</span>
+                <span class="agent-track-meta">Autonomous self-check</span>
+              </div>
+              <h3 class="agent-track-title">One read-only eval before reporting done.</h3>
+              <ol class="agent-steps">
+                <li>
+                  <strong>Dev-only hook included.</strong> <code>migaVitePlugin()</code> and
+                  <code>migaWebpackPlugin()</code> attach a frozen
+                  <code>globalThis.__MIGA__</code> object in development only (cleaned up on
+                  <code>hot.dispose</code>, zero bytes in production).
+                </li>
+                <li>
+                  <strong>Single browser call.</strong> Using Playwright, Chrome DevTools MCP, or
+                  Orca Browser, the agent reads <code>getLastReport()</code> and
+                  <code>getLastPrompt()</code> in one <code>eval</code>—no daemons or custom MCP
+                  servers.
+                </li>
+                <li>
+                  <strong>Fail-closed guardrails.</strong> The bundled
+                  <code>skills/miga/SKILL.md</code> instructs agents to report
+                  <em>unverified by Miga</em> whenever <code>comparable === false</code>
+                  (<code>full-reload</code> or <code>viewport-changed</code>) and never over-claim
+                  <em>"visually verified"</em>.
+                </li>
+              </ol>
+            </article>
+          </div>
+
+          <div class="docs-two-up agent-code-pair">
+            <div class="doc-code-col">
+              <div class="doc-code-box">
+                <div class="doc-code-chrome">
+                  <div class="doc-tabs">
+                    <button
+                      type="button"
+                      id="tab-agent-eval"
+                      class="doc-tab is-active"
+                      aria-pressed="true"
+                    >
+                      1-call browser eval
+                    </button>
+                    <button
+                      type="button"
+                      id="tab-agent-skill"
+                      class="doc-tab"
+                      aria-pressed="false"
+                    >
+                      AGENTS.md / Skill
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    id="btn-copy-agent-snippet"
+                    class="doc-copy-btn"
+                    aria-label="Copy agent snippet"
+                  >
+                    Copy
+                  </button>
+                </div>
+                <pre class="doc-code-pre"><code id="agent-snippet-code">(() => ({
+  report: globalThis.__MIGA__?.getLastReport() ?? null,
+  prompt: globalThis.__MIGA__?.getLastPrompt() ?? null,
+}))()</code></pre>
+              </div>
+              <p class="doc-caption">
+                <code>miga-ui</code> ships <code>skills/miga/SKILL.md</code> directly inside the
+                npm package. Reference it from <code>AGENTS.md</code> or <code>CLAUDE.md</code>—no
+                extra servers, background watchers, or transcript access.
+              </p>
+            </div>
+
+            <div class="doc-code-col">
+              <div class="doc-code-box doc-code-dark">
+                <div class="doc-code-chrome">
+                  <span class="doc-code-label">globalThis.__MIGA__ contract</span>
+                  <span class="doc-code-tag">Read-only · dev only</span>
+                </div>
+                <dl class="agent-contract-list">
+                  <div class="agent-contract-row">
+                    <dt><code>getLastReport()</code></dt>
+                    <dd>
+                      Redacted JSON diff (<code>schemaVersion: 1</code>, <code>comparable</code>,
+                      <code>settleReason</code>, <code>summary</code>, <code>changes</code>) or
+                      <code>null</code>.
+                    </dd>
+                  </div>
+                  <div class="agent-contract-row">
+                    <dt><code>getLastPrompt()</code></dt>
+                    <dd>
+                      Compact Markdown summary grouped by element for direct agent inspection, or
+                      <code>null</code>.
+                    </dd>
+                  </div>
+                  <div class="agent-contract-row">
+                    <dt>Observability</dt>
+                    <dd>
+                      DOM geometry + 12 whitelisted computed styles. Never guesses
+                      <code>z-index</code> overlap, <code>overflow</code> clipping, or text typos.
+                    </dd>
+                  </div>
+                  <div class="agent-contract-row">
+                    <dt>Isolation</dt>
+                    <dd>
+                      <code>Object.freeze</code>, zero Shadow DOM scraping, zero access to agent
+                      chain-of-thought, inputs, or free text.
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+              <p class="doc-caption">
+                When <code>comparable === true</code> and <code>summary.total === 0</code>, the
+                skill guides agents to report <em>"no unexpected geometry or whitelisted style
+                drift detected"</em>—staying strictly honest about what Miga can observe.
               </p>
             </div>
           </div>
