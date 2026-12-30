@@ -462,7 +462,7 @@ pre {
 
 .window-chrome {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
@@ -476,6 +476,7 @@ pre {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .dot {
@@ -502,10 +503,15 @@ pre {
   font-size: 0.8rem;
   font-weight: 500;
   color: var(--ink-soft);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .state-switch {
   display: inline-flex;
+  flex-shrink: 0;
   border: 1.5px solid var(--ink);
   border-radius: 8px;
   overflow: hidden;
@@ -1474,11 +1480,13 @@ pre {
 }
 
 /* CALM TECHNICAL DOCUMENTATION */
+section[id] {
+  scroll-margin-top: 68px;
+}
+
 .docs-section {
   padding: 72px 0;
   border-bottom: 1px solid var(--rule);
-  content-visibility: auto;
-  contain-intrinsic-size: auto 480px;
 }
 
 .docs-section-last {
@@ -2482,6 +2490,15 @@ pre {
 
   .window-chrome {
     padding: 9px 12px;
+  }
+
+  .stage-meta {
+    flex-shrink: 0;
+  }
+
+  .doc-tabs {
+    padding-right: 16px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
   }
 
   .doc-code-pre {

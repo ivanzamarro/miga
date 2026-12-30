@@ -226,10 +226,40 @@ test('built dist-site showcase renders cleanly across 1440px, 390px, and 320px w
       await page.setViewportSize(vp);
       await page.goto(server.url, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('h1')).toBeVisible();
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      const layout = await page.evaluate(() => ({
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        headerHeight: Math.round(
+          document.querySelector('.site-header')?.getBoundingClientRect().height ?? 0,
+        ),
+        maxCodeChromeHeight: Math.max(
+          0,
+          ...[...document.querySelectorAll('.doc-code-chrome')].map((el) =>
+            Math.round(el.getBoundingClientRect().height),
+          ),
+        ),
+        maxWindowChromeHeight: Math.max(
+          0,
+          ...[...document.querySelectorAll('.window-chrome')].map((el) =>
+            Math.round(el.getBoundingClientRect().height),
+          ),
+        ),
+        setupScrollMargin: Number.parseFloat(
+          getComputedStyle(document.getElementById('setup') ?? document.body).scrollMarginTop,
+        ),
+      }));
+      expect(layout.overflow, `horizontal overflow at ${vp.width}px`).toBeLessThanOrEqual(1);
+      expect(layout.headerHeight, `single-row site header at ${vp.width}px`).toBeLessThanOrEqual(
+        64,
       );
-      expect(overflow, `horizontal overflow at ${vp.width}px`).toBeLessThanOrEqual(1);
+      expect(
+        layout.maxCodeChromeHeight,
+        `single-row code headers at ${vp.width}px`,
+      ).toBeLessThanOrEqual(44);
+      expect(
+        layout.maxWindowChromeHeight,
+        `single-row window chrome at ${vp.width}px`,
+      ).toBeLessThanOrEqual(52);
+      expect(layout.setupScrollMargin).toBeGreaterThanOrEqual(60);
     }
 
     // Interactive checks at desktop width (also exercises reduced-motion crumb & HUD transitions cleanly)
