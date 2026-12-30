@@ -21,6 +21,25 @@ const SETUP_SNIPPETS = {
     '  plugins: [migaVitePlugin()],',
     '});',
   ].join('\n'),
+  'next-turbo': [
+    '// app/miga-dev.tsx (render in layout.tsx in dev)',
+    "'use client';",
+    "import { useEffect } from 'react';",
+    "import { startMigaNext } from 'miga-ui/next';",
+    '',
+    'export function MigaDev() {',
+    '  useEffect(() => startMigaNext(), []);',
+    '  return null;',
+    '}',
+  ].join('\n'),
+  'next-webpack': [
+    '// next.config.mjs (for next dev --webpack)',
+    "import { withMiga } from 'miga-ui/next';",
+    '',
+    'export default withMiga({',
+    '  reactStrictMode: true,',
+    '});',
+  ].join('\n'),
   webpack: [
     "import { migaWebpackPlugin } from 'miga-ui/webpack';",
     '',
@@ -46,12 +65,206 @@ const AGENT_SNIPPETS = {
   ].join('\n'),
   skill: [
     '<!-- In AGENTS.md or CLAUDE.md -->',
-    'After UI or CSS edits on a running Vite/Webpack dev page,',
+    'After UI or CSS edits on a running Vite/Next/Webpack dev page,',
     'follow `node_modules/miga-ui/skills/miga/SKILL.md` and run',
     'one read-only eval against `globalThis.__MIGA__` (latest,',
     'baseline, cumulative + status) before reporting done.',
   ].join('\n'),
 } as const;
+
+interface UseCaseRecipe {
+  readonly id: string;
+  readonly pillLabel: string;
+  readonly pillClass: string;
+  readonly when: string;
+  readonly inputLabel: string;
+  readonly copyLabel: string;
+  readonly format: 'prompt' | 'code';
+  readonly input: string;
+  readonly outputTag: string;
+  readonly output: string;
+  readonly tip: string;
+}
+
+const USE_CASE_RECIPES: readonly UseCaseRecipe[] = [
+  {
+    id: 'cascade',
+    pillLabel: '01 · CSS Cascade',
+    pillClass: 'pill-modified',
+    when: 'When editing a shared class, button primitive, or design token where git diff is two lines of CSS while distant components 2,000 px below the fold silently inherit the change.',
+    inputLabel: 'Prompt · Claude Code / Codex / Cursor',
+    copyLabel: 'Copy prompt',
+    format: 'prompt',
+    input: [
+      'Update the primary CTA button padding from 10px to 16px and border-radius from 8px to 999px, without affecting review badges or footer controls that share base button tokens.',
+      '',
+      'Use the Miga skill (node_modules/miga-ui/skills/miga/SKILL.md) against the open dev tab after HMR settles. Inspect every changed element—including below the fold—and tighten your selector if any unrelated element changed size, position, or borderRadius.',
+    ].join('\n'),
+    outputTag: 'getLastPrompt() · Markdown',
+    output: [
+      '## Observed UI changes (8 elements)',
+      '- **hero-cta** (`[data-miga-key="hero-cta"]`): Padding 10px → 16px, Radius 8px → 999px, Size +12×12px',
+      '- **span.badge in review-card-4** (`#reviews > article:nth-of-type(4) > span.badge`): Radius 8px → 999px',
+      '- **button.pill in site-footer** (`footer.site-footer > button.pill`): Padding 10px → 16px, Radius 8px → 999px, Size +12×12px',
+      '+ 5 elements shifted ↓ 12px',
+    ].join('\n'),
+    tip: 'Miga captures document coordinates across up to 1,000 visible nodes (not just the current viewport) and tracks geometry plus 12 whitelisted styles—not box-shadow, opacity, or ::before/::after.',
+  },
+  {
+    id: 'review',
+    pillLabel: '02 · Human Review',
+    pillClass: 'pill-added',
+    when: 'When an agent finishes a multi-component UI edit and you want to flag unintended side effects right on the live page and paste a surgical, redacted revert brief back into chat.',
+    inputLabel: 'Prompt · Paste after clicking Copy for Agent',
+    copyLabel: 'Copy prompt',
+    format: 'prompt',
+    input: [
+      'Keep the new filter button, and revert only the flagged collateral changes Miga caught on the live page. After fixing, re-check with the Miga skill (node_modules/miga-ui/skills/miga/SKILL.md) to confirm those regressions are cleared:',
+      '',
+      '## Flagged UI changes to review / revert',
+      '- **promo-pill** (`[data-miga-key="promo-pill"]`): Removed span',
+      '- **checkout-cta** (`[data-miga-key="checkout-cta"]`): Margin top 12px → 28px, Moved ↓ 16px',
+      'Unflagged: 4 other changed elements omitted.',
+    ].join('\n'),
+    outputTag: 'Shadow DOM HUD · Flagged',
+    output: [
+      'Miga HUD · 6 elements changed · settled',
+      'History: Since baseline (3)                  [Since baseline]',
+      '',
+      '− promo-pill          Removed span                  [Flagged]',
+      '+ filter-drawer-btn   Added button                     [Flag]',
+      '~ checkout-cta        Margin top 12px → 28px, ↓ 16px [Flagged]',
+      '▸ 3 elements shifted ↓ 8px',
+      '',
+      '[Copy for Agent (2 flagged)]  [Copy JSON]           ↑↓ · Esc',
+    ].join('\n'),
+    tip: 'Form values (<input>, <textarea>, <select>), free text, and token-like selector segments are excluded at capture time, so Copy for Agent never pastes test credentials or user input into chat.',
+  },
+  {
+    id: 'agent',
+    pillLabel: '03 · Agent Loop',
+    pillClass: 'pill-moved',
+    when: 'When a browser-capable agent (Playwright, Chrome DevTools MCP, or Orca Browser) edits a running Vite, Next.js, or Webpack dev route and should verify its own HMR diff in one call before reporting done.',
+    inputLabel: 'Prompt · Autonomous Agent Self-Check',
+    copyLabel: 'Copy prompt',
+    format: 'prompt',
+    input: [
+      'The app is open at http://localhost:5173 with Miga active. Follow node_modules/miga-ui/skills/miga/SKILL.md:',
+      '',
+      '1. Tighten .summary-row padding from 12px to 8px inside the cart summary card.',
+      '2. After HMR settles, run one read-only browser eval against globalThis.__MIGA__ (getStatus, getLastPrompt, getBaselinePrompt, getCumulativePrompt).',
+      "3. Fail closed if comparable === false, continuityBroken === true, settleReason === 'timeout', or truncated === true; fix any unintended drift before finishing.",
+    ].join('\n'),
+    outputTag: 'globalThis.__MIGA__ · 1-call eval',
+    output: [
+      '{',
+      '  "status": {',
+      '    "sessionId": "miga-m8x4k2-1",',
+      '    "navigationType": "navigate",',
+      '    "historyCount": 2,',
+      '    "continuityBroken": false,',
+      '    "latest": { "available": true, "comparable": true, "settleReason": "settled", "truncated": false }',
+      '  },',
+      '  "latest": "## Observed UI changes (3 elements)\\n- **cart-summary**: Height -16px\\n- **div.summary-row**: Padding 12px → 8px, Height -8px\\n- **checkout-cta**: Moved ↑ 16px"',
+      '}',
+    ].join('\n'),
+    tip: "A full page reload boots a fresh sessionId (navigationType: 'reload'); SKILL.md instructs agents to report broken continuity as unverified in Miga and zero-diff checks as 'no unexpected geometry or whitelisted style drift detected'.",
+  },
+  {
+    id: 'responsive',
+    pillLabel: '04 · Responsive',
+    pillClass: 'pill-removed',
+    when: 'When editing @media breakpoints or conditional mobile layouts at 390×844 where hidden filter chips and +6px header shifts disappear inside tall mobile screenshots.',
+    inputLabel: 'Prompt · 390×844 Mobile Breakpoint Audit',
+    copyLabel: 'Copy prompt',
+    format: 'prompt',
+    input: [
+      'Set the open dev tab viewport to 390×844 first so Miga captures a mobile baseline, then compact header.shop-topbar padding in @media (max-width: 640px) so the brand row fits on one line without hiding the Filter button.',
+      '',
+      'After HMR settles at 390×844, run the Miga skill check (node_modules/miga-ui/skills/miga/SKILL.md) and confirm no controls were removed (display: none) or pushed horizontally past 390px.',
+    ].join('\n'),
+    outputTag: '390×844 · getLastPrompt()',
+    output: [
+      '## Observed UI changes (5 elements)',
+      '- **mobile-filter-chip** (`[data-miga-key="mobile-filter-chip"]`): Removed button',
+      '- **header.shop-topbar** (`header.shop-topbar`): Padding 16px → 10px, Height -12px',
+      '+ 3 elements shifted ↑ 12px',
+    ].join('\n'),
+    tip: "Resize to 390×844 before saving your edit—if viewport dimensions change by more than 2px between snapshots, Miga returns comparable: false (incomparableReason: 'viewport-changed') instead of fabricating move deltas.",
+  },
+  {
+    id: 'history',
+    pillLabel: '05 · Time-Travel Lite',
+    pillClass: 'pill-added',
+    when: 'When extracting CSS custom properties or refactoring layout primitives across 5–10 incremental saves where you want to verify net visual drift against your starting baseline.',
+    inputLabel: 'Prompt · Zero-Drift Multi-File Refactor',
+    copyLabel: 'Copy prompt',
+    format: 'prompt',
+    input: [
+      'I pinned a baseline in Miga on the open dev tab. Extract hardcoded spacing, font-size, and color values across card.css, header.css, and summary.css into CSS custom properties in tokens.css.',
+      '',
+      'After all HMR updates settle, run the Miga skill check (node_modules/miga-ui/skills/miga/SKILL.md) against the pinned baseline (getBaselinePrompt, or getCumulativePrompt if unpinned). Expected net diff across all saves: 0 observable DOM changes.',
+    ].join('\n'),
+    outputTag: 'HUD Stepper · Since baseline',
+    output: [
+      'Miga HUD · History Bar',
+      '[‹]  Since baseline (6)  [›]                 [Since baseline]',
+      '',
+      '## Observed UI changes (1 element)',
+      '- **span.card-price** (`article.card:nth-of-type(2) > span.card-price`): Font size 14px → 16px',
+      '',
+      '(Stepping ‹ to Edit 4 / 6 isolates the exact save where --text-sm drifted.)',
+    ].join('\n'),
+    tip: 'Stepping back to an earlier tick (‹ Edit 4 / 6) pauses live page highlights because the live DOM reflects the latest save; Pin baseline survives 10-edit ring-buffer rotation until cleared or invalidated by a full reload.',
+  },
+  {
+    id: 'core',
+    pillLabel: '06 · Pure Core',
+    pillClass: 'pill-moved',
+    when: 'When asserting zero unintended geometry or style regressions across UI interactions in Playwright CI without brittle pixel-screenshot diffs from font rendering or live clocks.',
+    inputLabel: 'Playwright Test · miga-ui + miga-ui/core',
+    copyLabel: 'Copy test',
+    format: 'code',
+    input: [
+      "import { expect, test } from '@playwright/test';",
+      "import { compareSnapshots, exportAgentPrompt, exportJsonReport } from 'miga-ui/core';",
+      '',
+      "test('closing promo drawer restores exact cart layout', async ({ page }) => {",
+      "  await page.goto('http://localhost:5173/cart');",
+      '  const [before, after] = await page.evaluate(async () => {',
+      "    const { createMiga } = await import('miga-ui');",
+      "    const miga = createMiga({ root: document.querySelector('main'), ignore: ['[data-clock]'] });",
+      '    const snapBefore = miga.capture();',
+      "    document.querySelector<HTMLButtonElement>('[data-promo-open]')?.click();",
+      "    document.querySelector<HTMLButtonElement>('[data-promo-close]')?.click();",
+      '    const snapAfter = miga.capture();',
+      '    miga.dispose();',
+      '    return [snapBefore, snapAfter] as const;',
+      '  });',
+      '  const diff = compareSnapshots(before, after);',
+      '  const report = exportJsonReport(diff);',
+      '  expect(report.comparable).toBe(true);',
+      '  expect(report.summary.total, exportAgentPrompt(diff)).toBe(0);',
+      '});',
+    ].join('\n'),
+    outputTag: 'exportJsonReport(diff) · JSON',
+    output: [
+      '{',
+      '  "schemaVersion": 1,',
+      '  "settleReason": "manual",',
+      '  "comparable": true,',
+      '  "summary": { "added": 0, "removed": 0, "moved": 0, "resized": 1, "styleChanged": 1, "total": 2 },',
+      '  "changes": [{',
+      '    "kind": "style-changed",',
+      '    "selector": "[data-miga-key=\\"cart-summary\\"]",',
+      '    "confidence": "explicit-key",',
+      '    "styleDeltas": [{ "property": "paddingBottom", "before": "16px", "after": "24px" }]',
+      '  }]',
+      '}',
+    ].join('\n'),
+    tip: 'Capture before and after with the same createMiga() instance during in-page transitions so WeakMap node matching holds; across separate page loads, rely on data-miga-key or unique #id attributes.',
+  },
+];
 
 interface PlaygroundMutations {
   added: boolean;
@@ -555,6 +768,8 @@ function initDocsSnippets(copier: ClipboardCopier): void {
     snippets: SETUP_SNIPPETS,
     tabs: [
       { key: 'vite', id: 'tab-vite' },
+      { key: 'next-turbo', id: 'tab-next-turbo' },
+      { key: 'next-webpack', id: 'tab-next-webpack' },
       { key: 'webpack', id: 'tab-webpack' },
     ],
     codeId: 'setup-snippet-code',
@@ -577,6 +792,164 @@ function hasActiveMutation(state: Readonly<PlaygroundMutations>): boolean {
   return state.added || state.removed || state.spaced || state.moved;
 }
 
+function syncUseCaseCards(cards: readonly HTMLElement[], activeIndex: number): void {
+  for (let i = 0; i < cards.length; i += 1) {
+    const card = cards[i];
+    if (card === undefined) {
+      continue;
+    }
+    const active = i === activeIndex;
+    card.classList.toggle('is-active', active);
+    card.querySelector('.use-case-trigger')?.setAttribute('aria-pressed', String(active));
+    const cue = card.querySelector('.use-case-cue');
+    if (cue !== null) {
+      cue.textContent = active ? 'Showing recipe ↓' : 'Inspect recipe →';
+    }
+  }
+}
+
+function resolveRecipeKeyTarget(key: string, current: number, total: number): number | null {
+  if (key === 'ArrowRight') {
+    return (current + 1) % total;
+  }
+  if (key === 'ArrowLeft') {
+    return (current - 1 + total) % total;
+  }
+  if (key === 'Home') {
+    return 0;
+  }
+  if (key === 'End') {
+    return total - 1;
+  }
+  return null;
+}
+
+interface RecipeSheetRefs {
+  readonly sheet: HTMLElement;
+  readonly pillEl: HTMLElement;
+  readonly whenEl: HTMLElement;
+  readonly stepEl: HTMLElement;
+  readonly prevBtn: HTMLElement;
+  readonly nextBtn: HTMLElement;
+  readonly inputLabelEl: HTMLElement;
+  readonly copyBtn: HTMLButtonElement;
+  readonly inputCodeEl: HTMLElement;
+  readonly outputTagEl: HTMLElement;
+  readonly outputCodeEl: HTMLElement;
+  readonly tipEl: HTMLElement;
+}
+
+function getRecipeSheetRefs(): RecipeSheetRefs | null {
+  const sheet = document.getElementById('use-case-sheet');
+  const pillEl = document.getElementById('recipe-pill');
+  const whenEl = document.getElementById('recipe-when');
+  const stepEl = document.getElementById('recipe-step');
+  const prevBtn = document.getElementById('recipe-prev');
+  const nextBtn = document.getElementById('recipe-next');
+  const inputLabelEl = document.getElementById('recipe-input-label');
+  const copyBtn = document.getElementById('btn-copy-recipe') as HTMLButtonElement | null;
+  const inputCodeEl = document.getElementById('recipe-input-code');
+  const outputTagEl = document.getElementById('recipe-output-tag');
+  const outputCodeEl = document.getElementById('recipe-output-code');
+  const tipEl = document.getElementById('recipe-tip-text');
+  if (
+    sheet === null ||
+    pillEl === null ||
+    whenEl === null ||
+    stepEl === null ||
+    prevBtn === null ||
+    nextBtn === null ||
+    inputLabelEl === null ||
+    copyBtn === null ||
+    inputCodeEl === null ||
+    outputTagEl === null ||
+    outputCodeEl === null ||
+    tipEl === null
+  ) {
+    return null;
+  }
+  return {
+    sheet,
+    pillEl,
+    whenEl,
+    stepEl,
+    prevBtn,
+    nextBtn,
+    inputLabelEl,
+    copyBtn,
+    inputCodeEl,
+    outputTagEl,
+    outputCodeEl,
+    tipEl,
+  };
+}
+
+function initUseCaseRecipes(copier: ClipboardCopier): void {
+  const refs = getRecipeSheetRefs();
+  const cards = [...document.querySelectorAll<HTMLElement>('.use-case-card[data-use-case]')];
+  if (refs === null || cards.length !== USE_CASE_RECIPES.length) {
+    return;
+  }
+
+  let activeIndex = 0;
+  const triggers = cards
+    .map((card) => card.querySelector<HTMLButtonElement>('.use-case-trigger'))
+    .filter((btn): btn is HTMLButtonElement => btn !== null);
+
+  const selectIndex = (index: number, scrollIfOffscreen: boolean): void => {
+    const total = USE_CASE_RECIPES.length;
+    const normalized = ((index % total) + total) % total;
+    const recipe = USE_CASE_RECIPES[normalized];
+    if (recipe === undefined) {
+      return;
+    }
+    activeIndex = normalized;
+    refs.pillEl.textContent = recipe.pillLabel;
+    refs.pillEl.className = `diff-pill ${recipe.pillClass}`;
+    refs.whenEl.textContent = recipe.when;
+    refs.stepEl.textContent = `${String(normalized + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
+    refs.inputLabelEl.textContent = recipe.inputLabel;
+    refs.copyBtn.textContent = recipe.copyLabel;
+    refs.inputCodeEl.dataset.format = recipe.format;
+    refs.inputCodeEl.textContent = recipe.input;
+    refs.outputTagEl.textContent = recipe.outputTag;
+    refs.outputCodeEl.textContent = recipe.output;
+    refs.tipEl.textContent = recipe.tip;
+    syncUseCaseCards(cards, normalized);
+
+    if (scrollIfOffscreen && refs.sheet.getBoundingClientRect().top > window.innerHeight * 0.78) {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      refs.sheet.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' });
+    }
+  };
+
+  for (let i = 0; i < triggers.length; i += 1) {
+    const trigger = triggers[i];
+    if (trigger === undefined) {
+      continue;
+    }
+    trigger.addEventListener('click', () => selectIndex(i, true));
+    trigger.addEventListener('keydown', (event) => {
+      const targetIdx = resolveRecipeKeyTarget(event.key, i, triggers.length);
+      if (targetIdx === null) {
+        return;
+      }
+      event.preventDefault();
+      selectIndex(targetIdx, false);
+      triggers[targetIdx]?.focus();
+    });
+  }
+
+  refs.prevBtn.addEventListener('click', () => selectIndex(activeIndex - 1, false));
+  refs.nextBtn.addEventListener('click', () => selectIndex(activeIndex + 1, false));
+  refs.copyBtn.addEventListener('click', () => {
+    const recipe = USE_CASE_RECIPES[activeIndex];
+    if (recipe !== undefined) {
+      copier.copy(refs.copyBtn, recipe.input, 'Copied', recipe.copyLabel);
+    }
+  });
+}
+
 function initShowcase(): void {
   const copier = createClipboardCopier();
   const heroStage = document.getElementById('hero-crumb-stage');
@@ -592,6 +965,7 @@ function initShowcase(): void {
       : null;
   initHeroProof(heroCrumb);
   initDocsSnippets(copier);
+  initUseCaseRecipes(copier);
 
   const specimenRoot = document.getElementById('specimen-root');
   const specimenStage = document.getElementById('specimen-stage');
@@ -702,7 +1076,7 @@ function initShowcase(): void {
     const after = miga.capture();
     specimenRoot.classList.remove('is-capturing');
     currentDiff = miga.compare(baseline, after, { settleReason: 'manual' });
-    applyMutationState(refs, mutations, true, !hudOpen);
+    applyMutationState(refs, mutations, !hudOpen, !hudOpen);
     if (hudOpen) {
       miga.show(currentDiff);
     }
@@ -792,7 +1166,7 @@ function initShowcase(): void {
 
   pgAfterBtn.addEventListener('click', () => {
     viewMode = 'after';
-    applyMutationState(refs, mutations, true, !hudOpen);
+    applyMutationState(refs, mutations, !hudOpen, !hudOpen);
     if (hudOpen && currentDiff !== null) {
       miga.show(currentDiff);
     }

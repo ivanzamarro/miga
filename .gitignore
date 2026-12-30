@@ -7,3 +7,5 @@ playwright-report/
 .vite/
 *.log
 .DS_Store
+video/
+benchmarks/agent-coding/results/

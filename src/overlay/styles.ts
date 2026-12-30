@@ -133,43 +133,44 @@ export function buildOverlayStyles(theme?: OverlayTheme): string {
   position: absolute;
   pointer-events: none;
   border-radius: 6px;
-  border: 2px dashed currentColor;
+  border: 1.5px dashed currentColor;
   box-shadow: 0 0 0 1px rgba(255, 253, 248, 0.72);
   contain: layout style;
   transition: opacity 140ms var(--miga-ease-out);
 }
 .miga-box-added {
   color: var(--miga-added);
-  background: color-mix(in srgb, var(--miga-added-fill) 28%, transparent);
+  background: color-mix(in srgb, var(--miga-added-fill) 14%, transparent);
 }
 .miga-box-moved {
   color: var(--miga-moved);
   border-style: solid;
-  background: color-mix(in srgb, var(--miga-moved-fill) 22%, transparent);
+  background: color-mix(in srgb, var(--miga-moved-fill) 12%, transparent);
 }
 .miga-box-resized {
   color: var(--miga-resized);
-  background: color-mix(in srgb, var(--miga-resized-fill) 24%, transparent);
+  background: color-mix(in srgb, var(--miga-resized-fill) 12%, transparent);
 }
 .miga-box-style-changed {
   color: var(--miga-style);
-  background: color-mix(in srgb, var(--miga-style-fill) 26%, transparent);
+  background: color-mix(in srgb, var(--miga-style-fill) 8%, transparent);
 }
 .miga-box-removed {
   color: var(--miga-removed);
   background: repeating-linear-gradient(
     -45deg,
-    color-mix(in srgb, var(--miga-removed-fill) 32%, transparent) 0 4px,
+    color-mix(in srgb, var(--miga-removed-fill) 24%, transparent) 0 4px,
     transparent 4px 9px
   );
 }
 .miga-box-origin {
   color: var(--miga-moved);
   border-width: 1.5px;
-  background: color-mix(in srgb, var(--miga-moved-fill) 14%, transparent);
+  background: color-mix(in srgb, var(--miga-moved-fill) 10%, transparent);
 }
 .miga-box-selected {
   z-index: 2;
+  border-width: 2px;
   border-style: solid;
   box-shadow: 0 0 0 2px var(--miga-paper-crisp), 0 0 0 4px var(--miga-ink);
 }
@@ -180,7 +181,8 @@ export function buildOverlayStyles(theme?: OverlayTheme): string {
 .miga-count-style-changed { color: var(--miga-style); }
 .miga-marks-has-selection .miga-box:not(.miga-box-selected):not(.miga-box-origin-selected),
 .miga-marks-has-selection .miga-badge:not(.miga-badge-selected),
-.miga-arrows-has-selection .miga-arrow:not(.miga-arrow-selected) { opacity: 0.28; }
+.miga-arrows-has-selection .miga-arrow:not(.miga-arrow-selected) { opacity: 0.24; }
+.miga-marks-has-selection .miga-badge-pip:not(.miga-badge-selected) { opacity: 0; }
 .miga-arrow {
   filter: drop-shadow(0 0 1px rgba(255, 253, 248, 0.92));
   transition: opacity 140ms var(--miga-ease-out);
@@ -197,7 +199,7 @@ export function buildOverlayStyles(theme?: OverlayTheme): string {
   font-family: var(--miga-mono);
   font-variant-numeric: tabular-nums;
 }
-.miga-badge, .miga-badge-text, .miga-row-label, .miga-row-chips, .miga-detail-title, .miga-tech-code {
+.miga-badge, .miga-badge-text, .miga-pill-total, .miga-title, .miga-row-label, .miga-row-chips, .miga-detail-title, .miga-tech-code {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -226,6 +228,16 @@ export function buildOverlayStyles(theme?: OverlayTheme): string {
 .miga-badge-moved { background: var(--miga-moved-fill); }
 .miga-badge-resized { background: var(--miga-resized-fill); }
 .miga-badge-style-changed { background: var(--miga-style-fill); }
+.miga-badge-pip {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 1;
+  box-shadow: 1.5px 1.5px 0 var(--miga-ink);
+}
 .miga-badge-selected {
   z-index: 3;
   box-shadow: 0 0 0 2px var(--miga-paper-crisp), 3px 3px 0 var(--miga-ink);
@@ -279,7 +291,7 @@ export function buildOverlayStyles(theme?: OverlayTheme): string {
 .miga-dot-manual { background: var(--miga-blue); }
 .miga-dot-timeout { background: var(--miga-butter); }
 .miga-dot-full-reload { background: var(--miga-coral); }
-.miga-pill-total { font-size: calc(13px * var(--miga-scale)); font-weight: 700; color: var(--miga-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.miga-pill-total { font-size: calc(13px * var(--miga-scale)); font-weight: 700; color: var(--miga-ink); }
 .miga-pill-counts { display: inline-flex; align-items: center; gap: 7px; font-size: calc(12px * var(--miga-scale)); font-weight: 600; }
 .miga-sep { width: 1.5px; height: 16px; background: var(--miga-rule); }
 .miga-btn {
@@ -302,14 +314,13 @@ export function buildOverlayStyles(theme?: OverlayTheme): string {
 .miga-btn:hover:not(:disabled) { background: var(--miga-paper-warm); }
 .miga-btn:active:not(:disabled) { transform: translate(1.5px, 1.5px); box-shadow: 0.5px 0.5px 0 var(--miga-ink); }
 .miga-btn:disabled { opacity: 0.42; cursor: default; box-shadow: none; }
-.miga-btn-primary { background: var(--miga-lime); }
-.miga-btn-primary:hover:not(:disabled) { background: var(--miga-butter); }
+.miga-btn-primary, .miga-cta-agent { background: var(--miga-lime); color: var(--miga-ink); }
+.miga-btn-primary:hover:not(:disabled), .miga-cta-agent:hover:not(:disabled) { background: var(--miga-butter); }
 .miga-btn-quiet { background: var(--miga-paper-crisp); box-shadow: none; border-color: var(--miga-rule); color: var(--miga-muted); }
 .miga-btn-quiet:hover:not(:disabled) { color: var(--miga-ink); border-color: var(--miga-ink); background: var(--miga-paper-warm); }
 .miga-btn-icon { padding: 3px 7px; background: transparent; border-color: transparent; box-shadow: none; color: var(--miga-muted); }
 .miga-btn-icon:hover:not(:disabled) { color: var(--miga-ink); background: var(--miga-paper-crisp); border-color: var(--miga-rule); }
-.miga-cta-agent { background: var(--miga-lime); color: var(--miga-ink); font-weight: 700; }
-.miga-cta-agent:hover:not(:disabled) { background: var(--miga-butter); }
+.miga-cta-agent { font-weight: 700; }
 .miga-drawer {
   position: relative;
   width: 440px;
@@ -347,7 +358,7 @@ export function buildOverlayStyles(theme?: OverlayTheme): string {
 }
 .miga-drawer-dragging .miga-header { cursor: grabbing; }
 .miga-header-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.miga-title { font-size: calc(14px * var(--miga-scale)); font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.miga-title { font-size: calc(14px * var(--miga-scale)); font-weight: 700; letter-spacing: -0.02em; }
 .miga-settle-label { font-size: calc(11.5px * var(--miga-scale)); color: var(--miga-muted); display: inline-flex; align-items: center; gap: 5px; }
 .miga-header-tools { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .miga-scale-btn { padding: 3px 6px; font-size: calc(12px * var(--miga-scale)); }
@@ -428,7 +439,7 @@ export function buildOverlayStyles(theme?: OverlayTheme): string {
 .miga-chip[aria-pressed="true"] > span { color: var(--miga-ink); }
 .miga-list {
   flex: 1 1 auto;
-  min-height: 112px;
+  min-height: 76px;
   overflow-y: auto;
   padding: 8px;
   background: var(--miga-paper-crisp);
@@ -510,15 +521,43 @@ export function buildOverlayStyles(theme?: OverlayTheme): string {
 .miga-shift-toggle:hover { background: var(--miga-paper-warm); color: var(--miga-ink); }
 .miga-shift-items { padding-left: 10px; display: flex; flex-direction: column; gap: 2px; }
 .miga-empty { padding: 22px 14px; text-align: center; color: var(--miga-muted); font-size: calc(13px * var(--miga-scale)); }
-.miga-detail {
+.miga-detail-splitter {
+  flex: 0 0 auto;
+  height: 10px;
+  cursor: ns-resize;
   border-top: 1.5px solid var(--miga-ink);
   background: var(--miga-paper);
-  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  user-select: none;
+}
+.miga-detail-splitter::before {
+  content: "";
+  width: 34px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--miga-rule);
+  transition: background-color 110ms var(--miga-ease-out);
+}
+.miga-detail-splitter:hover::before,
+.miga-detail-splitter:focus-visible::before,
+.miga-splitter-active::before {
+  background: var(--miga-ink);
+}
+.miga-detail {
+  flex: 0 0 auto;
+  background: var(--miga-paper);
+  padding: 6px 14px 12px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   max-height: 240px;
   overflow-y: auto;
+}
+.miga-detail.miga-detail-resized {
+  max-height: none;
 }
 .miga-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .miga-detail-id { display: flex; align-items: center; gap: 8px; min-width: 0; }

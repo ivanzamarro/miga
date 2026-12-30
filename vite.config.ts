@@ -15,7 +15,7 @@ export default defineConfig({
         if (id.endsWith('/src/overlay/styles.ts')) {
           return code.replace(/`:host \{[\s\S]*?\}`/, (block) =>
             block
-              .replace(/\n\s+/g, ' ')
+              .replace(/\s*\n\s*/g, ' ')
               .replace(/\s*([{};,])\s*/g, '$1')
               .replace(/:\s+/g, ':')
               .replace(/;}/g, '}'),
@@ -44,6 +44,7 @@ export default defineConfig({
         'core/index': resolve(import.meta.dirname, 'src/core/index.ts'),
         'adapters/vite': resolve(import.meta.dirname, 'src/adapters/vite.ts'),
         'adapters/webpack': resolve(import.meta.dirname, 'src/adapters/webpack.ts'),
+        'adapters/next': resolve(import.meta.dirname, 'src/adapters/next.ts'),
       },
       formats: ['es'],
     },

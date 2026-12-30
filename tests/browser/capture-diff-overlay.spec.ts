@@ -828,6 +828,7 @@ test('groups multi-kind mutations into one element row with zero 0px noise and c
 }) => {
   const errors = trackPageErrors(page);
   await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await gotoFixture(page);
   const rawChangeCount = await page.evaluate(() => {
     const createMigaFn = window.__migaCreate;
@@ -893,6 +894,7 @@ test('folds uniformly shifted sibling cards into a collapsible disclosure while 
 }) => {
   const errors = trackPageErrors(page);
   await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await gotoFixture(page);
   await page.evaluate(() => {
     const createMigaFn = window.__migaCreate;
@@ -1009,6 +1011,7 @@ test('steps through bounded edit history without historical ghost marks and togg
 }) => {
   const errors = trackPageErrors(page);
   await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await gotoFixture(page);
   await page.evaluate(() => {
     const createMigaFn = window.__migaCreate;
@@ -1145,5 +1148,135 @@ test('supports 4K text zoom and left-handle drag-to-resize with clean disposal',
   expect(scaleAfter).toBeGreaterThan(1);
   expect(resizedBox?.width ?? 0).toBeGreaterThan(initialBox.width + 80);
   expect(hostsAfterDispose).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('drags detail splitter upward to expand details pane and double-clicks to reset', async ({
+  page,
+}) => {
+  const errors = trackPageErrors(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await gotoFixture(page);
+  await page.evaluate(() => {
+    const createMigaFn = window.__migaCreate;
+    const stage = document.getElementById('stage');
+    if (createMigaFn === undefined || stage === null) throw new Error('missing fixture');
+    stage.innerHTML = Array.from(
+      { length: 8 },
+      (_, i) =>
+        `<div data-miga-key="item-${i}" style="width:180px;height:40px;padding:8px;margin-bottom:6px;">Item ${i}</div>`,
+    ).join('');
+    const miga = createMigaFn({ root: stage, initialOpen: true });
+    const before = miga.capture();
+    for (const el of stage.querySelectorAll<HTMLElement>('[data-miga-key]')) {
+      el.style.padding = '16px';
+    }
+    miga.show(miga.compare(before, miga.capture()));
+    window.__migaInstance = miga;
+  });
+
+  const overlay = page.locator('[data-miga-overlay="true"]');
+  const detail = overlay.locator('.miga-detail');
+  const splitter = overlay.locator('.miga-detail-splitter');
+  const beforeDetail = await detail.boundingBox();
+  const splitBox = await splitter.boundingBox();
+  if (beforeDetail === null || splitBox === null) {
+    throw new Error('missing detail pane or splitter bounding box');
+  }
+
+  const sx = splitBox.x + splitBox.width / 2;
+  const sy = splitBox.y + splitBox.height / 2;
+  await page.mouse.move(sx, sy);
+  await page.mouse.down();
+  await page.mouse.move(sx, sy - 110, { steps: 5 });
+  await page.mouse.up();
+  const expandedDetail = await detail.boundingBox();
+
+  await splitter.dblclick();
+  const resetDetail = await detail.boundingBox();
+
+  await page.evaluate(() => window.__migaInstance?.dispose());
+
+  expect(expandedDetail?.height ?? 0).toBeGreaterThan(beforeDetail.height + 70);
+  expect(resetDetail?.height ?? 0).toBeLessThan(expandedDetail?.height ?? 0);
+  expect(errors).toEqual([]);
+});
+
+test('declutters cascade wrapper/sibling marks at rest while preserving full export and spotlighting on hover', async ({
+  page,
+}) => {
+  const errors = trackPageErrors(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await gotoFixture(page);
+  const exportedTotal = await page.evaluate(() => {
+    const createMigaFn = window.__migaCreate;
+    const stage = document.getElementById('stage');
+    if (createMigaFn === undefined || stage === null) throw new Error('missing fixture');
+    stage.innerHTML = `
+      <div id="layout" style="display:flex;gap:16px;padding:12px;">
+        <div id="items" style="width:260px;display:flex;flex-direction:column;gap:8px;">
+          <div data-miga-key="shirt" style="padding:12px;border:1px solid #ccc;">
+            <span class="title" style="display:block;">T-shirt</span>
+          </div>
+          <div data-miga-key="cap" style="padding:12px;border:1px solid #ccc;">Cap</div>
+          <div data-miga-key="socks" style="padding:12px;border:1px solid #ccc;">Socks</div>
+        </div>
+        <div id="summary" style="width:220px;display:flex;flex-direction:column;gap:8px;">
+          <div data-miga-key="sub">Subtotal</div>
+          <div data-miga-key="ship">Shipping</div>
+          <div data-miga-key="tot">Total</div>
+          <button data-miga-key="cta" style="background:#252820;color:#fff;padding:8px;">Checkout</button>
+        </div>
+      </div>
+    `;
+    const miga = createMigaFn({ root: stage, initialOpen: false });
+    const before = miga.capture();
+    const shirt = stage.querySelector<HTMLElement>('[data-miga-key="shirt"]');
+    if (shirt !== null) shirt.style.padding = '20px';
+    const summary = stage.querySelector<HTMLElement>('#summary');
+    const banner = document.createElement('div');
+    banner.setAttribute('data-miga-key', 'free-shipping');
+    banner.textContent = 'Free shipping';
+    banner.style.padding = '8px';
+    summary?.prepend(banner);
+    const cta = stage.querySelector<HTMLElement>('[data-miga-key="cta"]');
+    if (cta !== null) cta.style.backgroundColor = '#d9ea76';
+    const diff = miga.compare(before, miga.capture());
+    miga.show(diff);
+    window.__migaInstance = miga;
+    return miga.export(diff).summary.total;
+  });
+
+  const ambient = await page.evaluate(() => {
+    const shadow = document.querySelector('[data-miga-overlay="true"]')?.shadowRoot;
+    return {
+      boxes: shadow?.querySelectorAll('.miga-box').length ?? 0,
+      pips: shadow?.querySelectorAll('.miga-badge-pip').length ?? 0,
+      arrows: shadow?.querySelectorAll('.miga-arrow').length ?? 0,
+    };
+  });
+
+  // Open drawer and hover the folded uniform-shift cluster toggle -> spotlights shifted items
+  const overlay = page.locator('[data-miga-overlay="true"]');
+  await overlay.locator('.miga-btn-primary').click();
+  await overlay.locator('.miga-shift-toggle').first().hover();
+  const hoverSpotlight = await page.evaluate(() => {
+    const shadow = document.querySelector('[data-miga-overlay="true"]')?.shadowRoot;
+    return {
+      selectedBoxes: shadow?.querySelectorAll('.miga-box-selected').length ?? 0,
+      arrows: shadow?.querySelectorAll('.miga-arrow').length ?? 0,
+    };
+  });
+
+  await page.evaluate(() => window.__migaInstance?.dispose());
+
+  expect(exportedTotal).toBeGreaterThanOrEqual(8);
+  expect(ambient.boxes).toBe(3);
+  expect(ambient.pips).toBe(3);
+  expect(ambient.arrows).toBe(0);
+  expect(hoverSpotlight.selectedBoxes).toBeGreaterThanOrEqual(3);
+  expect(hoverSpotlight.arrows).toBeGreaterThanOrEqual(3);
   expect(errors).toEqual([]);
 });

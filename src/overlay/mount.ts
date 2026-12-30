@@ -197,7 +197,7 @@ export function mountOverlay(options?: OverlayOptions): OverlayController {
   let visible = false;
   let panelOpen = options?.initialOpen ?? false;
   let selectedGroupId: string | null = null;
-  let hoveredGroupId: string | null = null;
+  let hoveredGroupIds: readonly string[] | null = null;
   let rafId: number | null = null;
   let renderedScrollX = 0;
   let renderedScrollY = 0;
@@ -206,10 +206,14 @@ export function mountOverlay(options?: OverlayOptions): OverlayController {
   let pendingResize = false;
   let disposed = false;
 
-  const getSelectedChangeIds = (): ReadonlySet<string> | undefined => {
-    const activeId = hoveredGroupId ?? (panelOpen ? selectedGroupId : null);
-    const group = findGroupById(currentGrouped, activeId);
-    return group !== null ? new Set(group.changeIds) : undefined;
+  const getSelectedGroupIds = (): ReadonlySet<string> | undefined => {
+    if (hoveredGroupIds !== null && hoveredGroupIds.length > 0) {
+      return new Set(hoveredGroupIds);
+    }
+    if (panelOpen && selectedGroupId !== null) {
+      return new Set([selectedGroupId]);
+    }
+    return undefined;
   };
 
   const resetWorldTransform = (): void => {
@@ -233,13 +237,14 @@ export function mountOverlay(options?: OverlayOptions): OverlayController {
     lastScrollX = scrollX;
     lastScrollY = scrollY;
     resetWorldTransform();
-    const selectedChangeIds = getSelectedChangeIds();
+    const selectedGroupIds = getSelectedGroupIds();
     renderMarksLayer(marksWorld, svgLayer, currentDiff, {
       visible,
       activeKinds,
       comparable: isLiveViewportComparable(currentDiff, win),
+      grouped: currentGrouped,
       selectedId: null,
-      ...(selectedChangeIds !== undefined ? { selectedChangeIds } : {}),
+      ...(selectedGroupIds !== undefined ? { selectedGroupIds } : {}),
       historicalMode: currentHistory?.isHistorical === true && !currentHistory.comparingToBaseline,
       scrollX,
       scrollY,
@@ -344,7 +349,7 @@ export function mountOverlay(options?: OverlayOptions): OverlayController {
     },
     onSetFilter: (filter) => {
       applyKindFilter(activeKinds, filter);
-      hoveredGroupId = null;
+      hoveredGroupIds = null;
       selectedGroupId = reconcileSelectedGroupId(
         currentDiff,
         currentGrouped,
@@ -355,15 +360,22 @@ export function mountOverlay(options?: OverlayOptions): OverlayController {
       syncAll();
     },
     onSelectGroup: (groupId) => {
-      hoveredGroupId = null;
+      hoveredGroupIds = null;
       selectedGroupId = groupId;
       syncAll();
     },
-    onHoverGroup: (groupId) => {
-      if (hoveredGroupId === groupId) {
+    onHoverGroup: (groupIds) => {
+      const next = groupIds === null ? null : typeof groupIds === 'string' ? [groupIds] : groupIds;
+      const same =
+        hoveredGroupIds === next ||
+        (hoveredGroupIds !== null &&
+          next !== null &&
+          hoveredGroupIds.length === next.length &&
+          hoveredGroupIds.every((id, idx) => id === next[idx]));
+      if (same) {
         return;
       }
-      hoveredGroupId = groupId;
+      hoveredGroupIds = next;
       renderMarks();
     },
     onToggleFlag: (groupId) => {
@@ -400,7 +412,7 @@ export function mountOverlay(options?: OverlayOptions): OverlayController {
     },
     onClose: () => {
       panelOpen = false;
-      hoveredGroupId = null;
+      hoveredGroupIds = null;
       syncAll();
     },
     ...(historyCallbacks?.onStepHistory !== undefined
@@ -457,7 +469,7 @@ export function mountOverlay(options?: OverlayOptions): OverlayController {
         currentHistory = meta.history;
       }
       visible = true;
-      hoveredGroupId = null;
+      hoveredGroupIds = null;
       pruneFlaggedGroupIds(flaggedGroupIds, currentGrouped, diff.comparable);
       selectedGroupId = reconcileSelectedGroupId(
         diff,
@@ -532,7 +544,7 @@ export function mountOverlay(options?: OverlayOptions): OverlayController {
       visible = false;
       panelOpen = false;
       selectedGroupId = null;
-      hoveredGroupId = null;
+      hoveredGroupIds = null;
     },
   };
 }

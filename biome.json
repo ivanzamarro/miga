@@ -14,7 +14,9 @@
       "!!**/dist-site",
       "!!**/coverage",
       "!!**/playwright-report",
-      "!!**/test-results"
+      "!!**/test-results",
+      "!!**/video",
+      "!!**/benchmarks"
     ]
   },
   "formatter": {
@@ -201,7 +203,7 @@
       }
     },
     {
-      "includes": ["scripts/**", "examples/**"],
+      "includes": ["scripts/**", ".claude/hooks/**", "examples/**"],
       "linter": {
         "rules": {
           "suspicious": {

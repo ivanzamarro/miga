@@ -8,12 +8,18 @@ const LOCAL_IMPORT_RE = /(?:import|export)\s*(?:[^;'"]*?from\s*)?["'](\.[^"']+\.
 
 const BUDGETS = [
   { entry: 'dist/core/index.js', maxGzipBytes: 15 * 1024, label: '15.00 kB core total budget' },
-  { entry: 'dist/index.js', maxGzipBytes: 25 * 1024, label: '25.00 kB full browser total budget' },
+  { entry: 'dist/index.js', maxGzipBytes: 27 * 1024, label: '27.00 kB full browser total budget' },
   { entry: 'dist/adapters/vite.js', maxGzipBytes: 2 * 1024, label: '2.00 kB Vite adapter budget' },
   {
     entry: 'dist/adapters/webpack.js',
     maxGzipBytes: 2 * 1024,
     label: '2.00 kB Webpack adapter budget',
+  },
+  {
+    entry: 'dist/adapters/next.js',
+    maxGzipBytes: 30 * 1024,
+    maxOwnGzipBytes: 2 * 1024,
+    label: '30.00 kB Next.js adapter total budget (<= 2.00 kB own adapter)',
   },
 ] as const;
 
@@ -38,7 +44,9 @@ function collectReachableFiles(entryFullPath: string): string[] {
 }
 
 let failed = false;
-for (const { entry, maxGzipBytes, label } of BUDGETS) {
+for (const budget of BUDGETS) {
+  const { entry, maxGzipBytes, label } = budget;
+  const maxOwnGzipBytes = 'maxOwnGzipBytes' in budget ? budget.maxOwnGzipBytes : undefined;
   const fullPath = resolve(root, entry);
   if (!existsSync(fullPath)) {
     console.error(`size check: missing build artifact ${entry} (run pnpm run build first)`);
@@ -48,16 +56,26 @@ for (const { entry, maxGzipBytes, label } of BUDGETS) {
   const files = collectReachableFiles(fullPath);
   let totalRaw = 0;
   let totalGzip = 0;
-  for (const file of files) {
+  let ownGzip = 0;
+  for (let index = 0; index < files.length; index += 1) {
+    const file = files[index];
+    if (file === undefined) {
+      continue;
+    }
     const raw = readFileSync(file);
+    const gz = gzipSync(raw, { level: 9 }).length;
+    if (index === 0) {
+      ownGzip = gz;
+    }
     totalRaw += raw.length;
-    totalGzip += gzipSync(raw, { level: 9 }).length;
+    totalGzip += gz;
   }
   const rawKb = (totalRaw / 1024).toFixed(2);
   const gzipKb = (totalGzip / 1024).toFixed(2);
+  const ownKb = (ownGzip / 1024).toFixed(2);
   const chunkNote =
     files.length > 1
-      ? ` (includes ${files
+      ? ` (own ${ownKb} kB; includes ${files
           .slice(1)
           .map((file) => relative(root, file))
           .join(', ')})`
@@ -65,6 +83,12 @@ for (const { entry, maxGzipBytes, label } of BUDGETS) {
   console.log(`size check: ${entry} -> ${rawKb} kB raw, ${gzipKb} kB gzip${chunkNote}`);
   if (totalGzip > maxGzipBytes) {
     console.error(`size check: ${entry} gzip (${gzipKb} kB) exceeds ${label}`);
+    failed = true;
+  }
+  if (maxOwnGzipBytes !== undefined && ownGzip > maxOwnGzipBytes) {
+    console.error(
+      `size check: ${entry} own gzip (${ownKb} kB) exceeds ${(maxOwnGzipBytes / 1024).toFixed(2)} kB`,
+    );
     failed = true;
   }
 }

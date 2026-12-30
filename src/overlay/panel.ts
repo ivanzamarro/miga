@@ -16,6 +16,8 @@ const SCALE_STEP = 0.1;
 const MIN_DRAWER_WIDTH = 340;
 const MAX_DRAWER_WIDTH = 760;
 const MIN_DRAWER_HEIGHT = 300;
+const MIN_DETAIL_HEIGHT = 96;
+const MIN_LIST_HEIGHT = 76;
 const VIEWPORT_MARGIN = 8;
 
 const KIND_META: readonly { readonly kind: ChangeKind; readonly label: string }[] = [
@@ -47,7 +49,7 @@ export interface PanelCallbacks {
   readonly onToggleMarks: () => void;
   readonly onSetFilter: (filter: ChangeKind | 'all') => void;
   readonly onSelectGroup: (groupId: string | null) => void;
-  readonly onHoverGroup: (groupId: string | null) => void;
+  readonly onHoverGroup: (groupId: string | readonly string[] | null) => void;
   readonly onToggleFlag: (groupId: string) => void;
   readonly onCopyAgentPrompt: () => void;
   readonly onCopyJson: () => void;
@@ -561,6 +563,19 @@ function applyResizeSession(
   }
 }
 
+const POINTER_END_EVENTS = ['pointerup', 'pointercancel', 'lostpointercapture'] as const;
+
+function listenPointerEnd(el: HTMLElement, fn: () => void): () => void {
+  for (const ev of POINTER_END_EVENTS) {
+    el.addEventListener(ev, fn);
+  }
+  return () => {
+    for (const ev of POINTER_END_EVENTS) {
+      el.removeEventListener(ev, fn);
+    }
+  };
+}
+
 function attachDrawerInteractions(
   drawer: HTMLElement,
   header: HTMLElement,
@@ -692,43 +707,135 @@ function attachDrawerInteractions(
   };
 
   const onHeaderDown = (event: PointerEvent): void => startSession(event, 'drag', header);
-  header.addEventListener('pointerdown', onHeaderDown);
-  header.addEventListener('pointermove', onMove);
-  header.addEventListener('pointerup', endSession);
-  header.addEventListener('pointercancel', endSession);
-  header.addEventListener('lostpointercapture', endSession);
+  const unbindTargets: (() => void)[] = [];
+  const bindTarget = (el: HTMLElement, onDown: (event: PointerEvent) => void): void => {
+    el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointermove', onMove);
+    const unbindEnd = listenPointerEnd(el, endSession);
+    unbindTargets.push(() => {
+      el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('pointermove', onMove);
+      unbindEnd();
+    });
+  };
+  bindTarget(header, onHeaderDown);
+  for (const { el, mode } of handles) {
+    bindTarget(el, (event) => startSession(event, mode, el));
+  }
   win?.addEventListener('resize', clampFloatingToViewport, { passive: true });
   win?.addEventListener('pointerup', endSession);
 
-  const handleCleanups: (() => void)[] = [];
-  for (const { el, mode } of handles) {
-    const onDown = (event: PointerEvent): void => startSession(event, mode, el);
-    el.addEventListener('pointerdown', onDown);
-    el.addEventListener('pointermove', onMove);
-    el.addEventListener('pointerup', endSession);
-    el.addEventListener('pointercancel', endSession);
-    el.addEventListener('lostpointercapture', endSession);
-    handleCleanups.push(() => {
-      el.removeEventListener('pointerdown', onDown);
-      el.removeEventListener('pointermove', onMove);
-      el.removeEventListener('pointerup', endSession);
-      el.removeEventListener('pointercancel', endSession);
-      el.removeEventListener('lostpointercapture', endSession);
-    });
-  }
-
   return () => {
     endSession();
-    header.removeEventListener('pointerdown', onHeaderDown);
-    header.removeEventListener('pointermove', onMove);
-    header.removeEventListener('pointerup', endSession);
-    header.removeEventListener('pointercancel', endSession);
-    header.removeEventListener('lostpointercapture', endSession);
     win?.removeEventListener('resize', clampFloatingToViewport);
     win?.removeEventListener('pointerup', endSession);
-    for (const cleanup of handleCleanups) {
+    for (const cleanup of unbindTargets) {
       cleanup();
     }
+  };
+}
+
+function attachDetailSplitter(
+  drawer: HTMLElement,
+  listEl: HTMLElement,
+  detailEl: HTMLElement,
+  splitter: HTMLElement,
+  win: Window | null,
+): () => void {
+  let pointerId: number | null = null;
+  let startY = 0;
+  let startH = 0;
+  let maxH = MIN_DETAIL_HEIGHT;
+
+  const computeMaxH = (): number => {
+    const drawerH = drawer.getBoundingClientRect().height;
+    const listH = listEl.getBoundingClientRect().height;
+    const detailH = detailEl.getBoundingClientRect().height;
+    const viewportCap =
+      win !== null
+        ? Math.min(
+            win.innerHeight - VIEWPORT_MARGIN * 2,
+            Math.max(drawerH, Math.round(win.innerHeight * 0.76)),
+          )
+        : drawerH;
+    const chromeH = Math.max(0, drawerH - listH - detailH);
+    return Math.max(MIN_DETAIL_HEIGHT, viewportCap - chromeH - MIN_LIST_HEIGHT);
+  };
+
+  const applyHeight = (nextH: number): void => {
+    const clamped = Math.round(clamp(nextH, MIN_DETAIL_HEIGHT, maxH));
+    detailEl.classList.add('miga-detail-resized');
+    detailEl.style.height = `${clamped}px`;
+  };
+
+  const resetHeight = (): void => {
+    detailEl.classList.remove('miga-detail-resized');
+    detailEl.style.height = '';
+  };
+
+  const end = (): void => {
+    if (pointerId === null) {
+      return;
+    }
+    try {
+      splitter.releasePointerCapture(pointerId);
+    } catch {
+      // Ignore if pointer capture is already released.
+    }
+    pointerId = null;
+    splitter.classList.remove('miga-splitter-active');
+  };
+
+  const onDown = (event: PointerEvent): void => {
+    if (event.button !== 0 && event.pointerType === 'mouse') {
+      return;
+    }
+    pointerId = event.pointerId;
+    startY = event.clientY;
+    startH = detailEl.getBoundingClientRect().height;
+    maxH = computeMaxH();
+    splitter.classList.add('miga-splitter-active');
+    try {
+      splitter.setPointerCapture(event.pointerId);
+    } catch {
+      // Fallback safely without pointer capture.
+    }
+    event.preventDefault();
+  };
+
+  const onMove = (event: PointerEvent): void => {
+    if (pointerId === null || event.pointerId !== pointerId) {
+      return;
+    }
+    applyHeight(startH + (startY - event.clientY));
+  };
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const delta = event.key === 'ArrowUp' ? 24 : event.key === 'ArrowDown' ? -24 : 0;
+    if (delta === 0) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    maxH = computeMaxH();
+    applyHeight(detailEl.getBoundingClientRect().height + delta);
+  };
+
+  splitter.addEventListener('pointerdown', onDown);
+  splitter.addEventListener('pointermove', onMove);
+  splitter.addEventListener('dblclick', resetHeight);
+  splitter.addEventListener('keydown', onKeyDown);
+  const unbindEnd = listenPointerEnd(splitter, end);
+  win?.addEventListener('pointerup', end);
+
+  return () => {
+    end();
+    splitter.removeEventListener('pointerdown', onDown);
+    splitter.removeEventListener('pointermove', onMove);
+    splitter.removeEventListener('dblclick', resetHeight);
+    splitter.removeEventListener('keydown', onKeyDown);
+    unbindEnd();
+    win?.removeEventListener('pointerup', end);
   };
 }
 
@@ -840,6 +947,15 @@ export function createInspectorPanel(doc: Document, callbacks: PanelCallbacks): 
   const listEl = createEl(doc, 'div', 'miga-list');
   setAttrs(listEl, { role: 'listbox', 'aria-label': 'Changed elements' });
 
+  const detailSplitter = createEl(doc, 'div', 'miga-detail-splitter');
+  setAttrs(detailSplitter, {
+    role: 'separator',
+    'aria-orientation': 'horizontal',
+    'aria-label': 'Resize details panel (double-click to reset)',
+    tabindex: '0',
+    title: 'Drag to resize details · double-click to reset',
+  });
+
   const detailEl = createEl(doc, 'div', 'miga-detail');
 
   const footer = createEl(doc, 'footer', 'miga-footer');
@@ -859,6 +975,7 @@ export function createInspectorPanel(doc: Document, callbacks: PanelCallbacks): 
     noticesEl,
     filtersEl,
     listEl,
+    detailSplitter,
     detailEl,
     footer,
   );
@@ -906,6 +1023,7 @@ export function createInspectorPanel(doc: Document, callbacks: PanelCallbacks): 
     ],
     win,
   );
+  const disposeDetailSplitter = attachDetailSplitter(drawer, listEl, detailEl, detailSplitter, win);
 
   const clearCopyTimers = (): void => {
     if (win !== null) {
@@ -986,6 +1104,9 @@ export function createInspectorPanel(doc: Document, callbacks: PanelCallbacks): 
     const toggle = createBtn(doc, 'miga-shift-toggle', `${expanded ? '▾' : '▸'} ${cluster.label}`);
     toggle.dataset.clusterId = cluster.id;
     toggle.setAttribute('aria-expanded', String(expanded));
+    const clusterIds = cluster.items.map((item) => item.id);
+    toggle.addEventListener('mouseenter', () => callbacks.onHoverGroup(clusterIds));
+    toggle.addEventListener('mouseleave', () => callbacks.onHoverGroup(null));
     toggle.addEventListener('click', () => {
       if (expandedClusters.has(cluster.id)) {
         expandedClusters.delete(cluster.id);
@@ -1193,6 +1314,7 @@ export function createInspectorPanel(doc: Document, callbacks: PanelCallbacks): 
   const dispose = (): void => {
     clearCopyTimers();
     disposeDragResize();
+    disposeDetailSplitter();
     drawer.removeEventListener('keydown', onDrawerKeyDown);
   };
 

@@ -26,8 +26,9 @@
         <nav class="site-nav" aria-label="Primary">
           <a class="nav-pill" href="#playground">Playground</a>
           <a href="#setup">Setup</a>
+          <a href="#use-cases">Cases</a>
+          <a href="#benchmarks">Benchmarks</a>
           <a href="#agents">Agents</a>
-          <a href="#how-it-works">Docs</a>
           <a
             href="https://github.com/ivanzamarro/miga"
             target="_blank"
@@ -540,9 +541,9 @@
         <div class="shell docs-shell">
           <div class="docs-intro">
             <p class="docs-eyebrow">Documentation · Quick Start</p>
-            <h2 id="setup-heading" class="docs-title">Drop into Vite or Webpack in one line.</h2>
+            <h2 id="setup-heading" class="docs-title">Drop into Vite, Next.js, or Webpack in one line.</h2>
             <p class="docs-lead">
-              Both plugins run strictly in development and add <strong>zero bytes</strong> to
+              All adapters run strictly in development and add <strong>zero bytes</strong> to
               production or SSR builds. They also expose a frozen, read-only
               <code>globalThis.__MIGA__</code> dev hook for browser-capable coding agents.
             </p>
@@ -559,7 +560,23 @@
                       class="doc-tab is-active"
                       aria-pressed="true"
                     >
-                      vite.config.ts
+                      Vite
+                    </button>
+                    <button
+                      type="button"
+                      id="tab-next-turbo"
+                      class="doc-tab"
+                      aria-pressed="false"
+                    >
+                      Next (Turbo)
+                    </button>
+                    <button
+                      type="button"
+                      id="tab-next-webpack"
+                      class="doc-tab"
+                      aria-pressed="false"
+                    >
+                      Next (Webpack)
                     </button>
                     <button
                       type="button"
@@ -567,7 +584,7 @@
                       class="doc-tab"
                       aria-pressed="false"
                     >
-                      webpack.config.ts
+                      Webpack
                     </button>
                   </div>
                   <button
@@ -587,9 +604,9 @@ export default defineConfig({
 });</code></pre>
               </div>
               <p class="doc-caption">
-                Need framework-agnostic manual control or headless SSR/CI diffing? Import
-                <code>createMiga</code> from <code>miga-ui</code> or pure functions from
-                <code>miga-ui/core</code>.
+                Install with <code>pnpm add -D miga-ui</code>. Need manual control or headless
+                Node/CI diffing? Import <code>createMiga</code> from <code>miga-ui</code> or pure
+                functions from <code>miga-ui/core</code>.
               </p>
             </div>
 
@@ -610,6 +627,327 @@ Unflagged: 2 other changed elements omitted.</code></pre>
                 and zero private input values pasted into chat.
               </p>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CONCRETE USE CASES -->
+      <section id="use-cases" class="docs-section" aria-labelledby="use-cases-heading">
+        <div class="shell docs-shell">
+          <div class="docs-intro">
+            <p class="docs-eyebrow">Documentation · Use Cases</p>
+            <h2 id="use-cases-heading" class="docs-title">Where Miga earns its keep.</h2>
+            <p class="docs-lead">
+              Git diff tells you which CSS rule or JSX line changed. Miga tells you which elements
+              on the rendered page actually moved, resized, appeared, disappeared, or changed style.
+            </p>
+          </div>
+
+          <div class="use-cases-grid">
+            <article class="use-case-card is-active" data-use-case="cascade">
+              <div class="use-case-head">
+                <span class="diff-pill pill-modified">CSS Cascade</span>
+                <span class="use-case-num">01</span>
+              </div>
+              <h3 class="use-case-title">
+                <button
+                  type="button"
+                  class="use-case-trigger"
+                  aria-pressed="true"
+                  aria-controls="use-case-sheet"
+                >
+                  Catch shared-class &amp; token bleeds below the fold
+                </button>
+              </h3>
+              <p class="use-case-body">
+                Tweak <code>.btn-primary</code>, <code>.pill</code>, or a design token in
+                <code>tokens.css</code> and immediately see every distant card, review badge, or
+                footer note that shifted or changed radius—even 2,000 px down the page.
+              </p>
+              <span class="use-case-cue" aria-hidden="true">Showing recipe ↓</span>
+            </article>
+
+            <article class="use-case-card" data-use-case="review">
+              <div class="use-case-head">
+                <span class="diff-pill pill-added">Human Review</span>
+                <span class="use-case-num">02</span>
+              </div>
+              <h3 class="use-case-title">
+                <button
+                  type="button"
+                  class="use-case-trigger"
+                  aria-pressed="false"
+                  aria-controls="use-case-sheet"
+                >
+                  Audit coding-agent edits without squinting at screenshots
+                </button>
+              </h3>
+              <p class="use-case-body">
+                Pin a baseline before asking Claude Code, Codex, or Cursor to edit a view. Review
+                the cumulative diff directly on your live page, flag unintended side effects, and
+                paste a crisp Markdown brief straight back.
+              </p>
+              <span class="use-case-cue" aria-hidden="true">Inspect recipe →</span>
+            </article>
+
+            <article class="use-case-card" data-use-case="agent">
+              <div class="use-case-head">
+                <span class="diff-pill pill-moved">Agent Loop</span>
+                <span class="use-case-num">03</span>
+              </div>
+              <h3 class="use-case-title">
+                <button
+                  type="button"
+                  class="use-case-trigger"
+                  aria-pressed="false"
+                  aria-controls="use-case-sheet"
+                >
+                  Let browser-capable agents self-check before saying done
+                </button>
+              </h3>
+              <p class="use-case-body">
+                With Playwright, Chrome DevTools MCP, or Orca Browser, one read-only
+                <code>globalThis.__MIGA__</code> eval surfaces exact pixel and style deltas across
+                multi-file HMR ticks—cutting agent debug time and token burn.
+              </p>
+              <span class="use-case-cue" aria-hidden="true">Inspect recipe →</span>
+            </article>
+
+            <article class="use-case-card" data-use-case="responsive">
+              <div class="use-case-head">
+                <span class="diff-pill pill-removed">Responsive</span>
+                <span class="use-case-num">04</span>
+              </div>
+              <h3 class="use-case-title">
+                <button
+                  type="button"
+                  class="use-case-trigger"
+                  aria-pressed="false"
+                  aria-controls="use-case-sheet"
+                >
+                  Verify mobile breakpoints &amp; missing elements
+                </button>
+              </h3>
+              <p class="use-case-body">
+                Resize to 390 px and inspect <code>@media</code> edits or conditional renders.
+                Missing filter chips, extra header padding, and stacked sibling shifts show up
+                immediately instead of hiding in a tall mobile screenshot.
+              </p>
+              <span class="use-case-cue" aria-hidden="true">Inspect recipe →</span>
+            </article>
+
+            <article class="use-case-card" data-use-case="history">
+              <div class="use-case-head">
+                <span class="diff-pill pill-added">Time-Travel Lite</span>
+                <span class="use-case-num">05</span>
+              </div>
+              <h3 class="use-case-title">
+                <button
+                  type="button"
+                  class="use-case-trigger"
+                  aria-pressed="false"
+                  aria-controls="use-case-sheet"
+                >
+                  Step across multi-edit refactors
+                </button>
+              </h3>
+              <p class="use-case-body">
+                Keep a bounded ring buffer of recent settled edits right inside the Shadow DOM HUD.
+                Step backward through ticks or toggle against your pinned baseline to check net
+                drift after 5–10 incremental saves.
+              </p>
+              <span class="use-case-cue" aria-hidden="true">Inspect recipe →</span>
+            </article>
+
+            <article class="use-case-card" data-use-case="core">
+              <div class="use-case-head">
+                <span class="diff-pill pill-moved">Pure Core</span>
+                <span class="use-case-num">06</span>
+              </div>
+              <h3 class="use-case-title">
+                <button
+                  type="button"
+                  class="use-case-trigger"
+                  aria-pressed="false"
+                  aria-controls="use-case-sheet"
+                >
+                  Diff snapshots headlessly in Playwright or CI
+                </button>
+              </h3>
+              <p class="use-case-body">
+                Import <code>compareSnapshots</code> and <code>exportJsonReport</code> from
+                <code>miga-ui/core</code> (6.7 kB gzip, zero DOM globals) to assert zero unintended
+                geometry or style drift inside automated browser suites.
+              </p>
+              <span class="use-case-cue" aria-hidden="true">Inspect recipe →</span>
+            </article>
+          </div>
+
+          <section
+            id="use-case-sheet"
+            class="recipe-sheet"
+            aria-label="Selected use case recipe"
+          >
+            <div class="recipe-bar">
+              <div class="recipe-bar-meta">
+                <span id="recipe-pill" class="diff-pill pill-modified">01 · CSS Cascade</span>
+                <p id="recipe-when" class="recipe-when">
+                  When editing a shared class, button primitive, or design token where git diff is
+                  two lines of CSS while distant components 2,000 px below the fold silently inherit
+                  the change.
+                </p>
+              </div>
+              <div class="state-switch recipe-stepper">
+                <button
+                  type="button"
+                  id="recipe-prev"
+                  class="switch-btn"
+                  aria-label="Previous use case"
+                >
+                  ‹
+                </button>
+                <span id="recipe-step" class="recipe-step" aria-live="polite">01 / 06</span>
+                <button
+                  type="button"
+                  id="recipe-next"
+                  class="switch-btn"
+                  aria-label="Next use case"
+                >
+                  ›
+                </button>
+              </div>
+            </div>
+
+            <div class="docs-two-up recipe-two-up">
+              <div class="doc-code-box">
+                <div class="doc-code-chrome">
+                  <span id="recipe-input-label" class="recipe-box-label">
+                    Prompt · Claude Code / Codex / Cursor
+                  </span>
+                  <button
+                    type="button"
+                    id="btn-copy-recipe"
+                    class="doc-copy-btn"
+                    aria-label="Copy use case snippet"
+                  >
+                    Copy prompt
+                  </button>
+                </div>
+                <pre class="doc-code-pre recipe-pre"><code id="recipe-input-code" data-format="prompt">Update the primary CTA button padding from 10px to 16px and border-radius from 8px to 999px, without affecting review badges or footer controls that share base button tokens.
+
+Use the Miga skill (node_modules/miga-ui/skills/miga/SKILL.md) against the open dev tab after HMR settles. Inspect every changed element—including below the fold—and tighten your selector if any unrelated element changed size, position, or borderRadius.</code></pre>
+              </div>
+
+              <div class="doc-code-box doc-code-dark">
+                <div class="doc-code-chrome">
+                  <span class="doc-code-label">What Miga surfaces</span>
+                  <span id="recipe-output-tag" class="doc-code-tag">
+                    getLastPrompt() · Markdown
+                  </span>
+                </div>
+                <pre class="doc-code-pre recipe-pre"><code id="recipe-output-code">## Observed UI changes (8 elements)
+- **hero-cta** (`[data-miga-key="hero-cta"]`): Padding 10px → 16px, Radius 8px → 999px, Size +12×12px
+- **span.badge in review-card-4** (`#reviews > article:nth-of-type(4) > span.badge`): Radius 8px → 999px
+- **button.pill in site-footer** (`footer.site-footer > button.pill`): Padding 10px → 16px, Radius 8px → 999px, Size +12×12px
++ 5 elements shifted ↓ 12px</code></pre>
+              </div>
+            </div>
+
+            <p class="recipe-tip">
+              <strong class="recipe-tip-label">Boundary:</strong>
+              <span id="recipe-tip-text">
+                Miga captures document coordinates across up to 1,000 visible nodes (not just the
+                current viewport) and tracks geometry plus 12 whitelisted styles—not box-shadow,
+                opacity, or ::before/::after.
+              </span>
+            </p>
+          </section>
+        </div>
+      </section>
+
+      <!-- EMPIRICAL BENCHMARKS -->
+      <section id="benchmarks" class="docs-section" aria-labelledby="benchmarks-heading">
+        <div class="shell docs-shell">
+          <div class="docs-intro">
+            <p class="docs-eyebrow">Documentation · Empirical Benchmarks</p>
+            <h2 id="benchmarks-heading" class="docs-title">Measured on 80 real agent sessions.</h2>
+            <p class="docs-lead">
+              We tested Miga across two randomized A/B suites (80 valid runs total,
+              fresh temp workspace per session, independent deterministic Playwright oracle):
+              <strong>screenshots only</strong> vs <strong>screenshots + 1-call read-only
+              <code>globalThis.__MIGA__</code></strong>.
+            </p>
+          </div>
+
+          <div class="metrics-strip bench-headline-strip">
+            <dl class="metrics-grid">
+              <div class="metric-item">
+                <dt class="metric-lbl">faster median fix time on live CSS cascade &amp; DOM regressions (p = 0.0063)</dt>
+                <dd class="metric-val bench-accent">−38.5%</dd>
+              </div>
+              <div class="metric-item">
+                <dt class="metric-lbl">fewer median tokens on live regression fixes (10/12 cheaper, p = 0.0386)</dt>
+                <dd class="metric-val bench-accent">−25.7%</dd>
+              </div>
+              <div class="metric-item">
+                <dt class="metric-lbl">observable regression pass rate across both suites (vs 91.7% / 83.3%)</dt>
+                <dd class="metric-val">100%</dd>
+              </div>
+              <div class="metric-item">
+                <dt class="metric-lbl">blind-spot regressions degraded &amp; false alerts on clean controls</dt>
+                <dd class="metric-val">0</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="bench-table-wrap">
+            <table class="bench-table">
+              <thead>
+                <tr>
+                  <th scope="col">Benchmark Suite</th>
+                  <th scope="col">Pairs</th>
+                  <th scope="col">Pass Rate (No Miga → +Miga)</th>
+                  <th scope="col">Median Time</th>
+                  <th scope="col">Total Tokens</th>
+                  <th scope="col">Sign Test</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td data-label="Suite">
+                    <strong>Live Vite HMR Coding Eval — Cascade &amp; DOM Fixes</strong>
+                    <span class="bench-sub">22-file storefront, 251 nodes, 2,367 px tall, 12 stylesheets</span>
+                  </td>
+                  <td class="bench-num" data-label="Pairs">12</td>
+                  <td class="bench-num" data-label="Pass Rate">91.7% → <strong>100%</strong></td>
+                  <td class="bench-num" data-label="Median Time">69.9s → <strong>42.9s</strong> (−38.5%)</td>
+                  <td class="bench-num" data-label="Total Tokens">546k → <strong>408k</strong> (−25.2%)</td>
+                  <td class="bench-num" data-label="Sign Test">Time <strong>p=0.006</strong> · Tok <strong>p=0.039</strong></td>
+                </tr>
+                <tr>
+                  <td data-label="Suite">
+                    <strong>Live Vite HMR Coding Eval — All 20 Tasks Combined</strong>
+                    <span class="bench-sub">Includes blind spots, static token refactors, controls &amp; full-reload</span>
+                  </td>
+                  <td class="bench-num" data-label="Pairs">20</td>
+                  <td class="bench-num" data-label="Pass Rate">95.0% → <strong>100%</strong></td>
+                  <td class="bench-num" data-label="Median Time">57.3s → <strong>44.0s</strong> (−23.2%)</td>
+                  <td class="bench-num" data-label="Total Tokens">836k → <strong>697k</strong> (−16.7%)</td>
+                  <td class="bench-num" data-label="Sign Test">Tok <strong>p=0.041</strong> (15/20 cheaper)</td>
+                </tr>
+                <tr>
+                  <td data-label="Suite">
+                    <strong>Visual Regression Triage — 20 Paired Cases</strong>
+                    <span class="bench-sub">12 observable regressions, 6 blind spots, 2 clean/reverted controls</span>
+                  </td>
+                  <td class="bench-num" data-label="Pairs">20</td>
+                  <td class="bench-num" data-label="Pass Rate">83.3% → <strong>100%</strong><span class="bench-sub">observable n=12</span></td>
+                  <td class="bench-num" data-label="Median Time">42.2s → <strong>31.7s</strong> (−25.0%)</td>
+                  <td class="bench-num" data-label="Total Tokens">646k → <strong>512k</strong> (−20.7%)</td>
+                  <td class="bench-num" data-label="Sign Test">Time <strong>p=0.003</strong> · Tok <strong>p=0.00004</strong></td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
@@ -661,10 +999,11 @@ Unflagged: 2 other changed elements omitted.</code></pre>
               <h3 class="agent-track-title">One read-only eval before reporting done.</h3>
               <ol class="agent-steps">
                 <li>
-                  <strong>Dev-only hook included.</strong> <code>migaVitePlugin()</code> and
+                  <strong>Dev-only hook included.</strong> <code>migaVitePlugin()</code>,
+                  <code>startMigaNext()</code> / <code>withMiga()</code>, and
                   <code>migaWebpackPlugin()</code> attach a frozen
                   <code>globalThis.__MIGA__</code> object in development only (cleaned up on
-                  <code>hot.dispose</code>, zero bytes in production).
+                  unmount/dispose, zero bytes in production).
                 </li>
                 <li>
                   <strong>Single browser call.</strong> Using Playwright, Chrome DevTools MCP, or
@@ -837,11 +1176,11 @@ Unflagged: 2 other changed elements omitted.</code></pre>
               </div>
               <div class="metric-item">
                 <dt class="metric-lbl">gzip pure core / full browser library (incl. shared chunk)</dt>
-                <dd class="metric-val">6.65 / 23.9 kB</dd>
+                <dd class="metric-val">6.73 / 26.51 kB</dd>
               </div>
               <div class="metric-item">
-                <dt class="metric-lbl">gzip Vite / Webpack 5 dev-only adapters</dt>
-                <dd class="metric-val">1.13 / 1.54 kB</dd>
+                <dt class="metric-lbl">gzip Vite / Next.js / Webpack 5 dev-only adapters</dt>
+                <dd class="metric-val">1.26 / 1.56 / 1.58 kB</dd>
               </div>
               <div class="metric-item">
                 <dt class="metric-lbl">runtime dependencies, SSR-safe ESM</dt>

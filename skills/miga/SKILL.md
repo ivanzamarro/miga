@@ -1,11 +1,11 @@
 ---
 name: miga
-description: Self-check UI and CSS edits on a Vite or Webpack dev page with migaVitePlugin() or migaWebpackPlugin() using a browser tool (Orca Browser, Playwright, Chrome DevTools MCP). Use immediately after UI or CSS edits when the dev tab was already open before editing.
+description: Self-check UI and CSS edits on a Vite, Next.js, or Webpack dev page with migaVitePlugin(), startMigaNext()/withMiga(), or migaWebpackPlugin() using a browser tool (Orca Browser, Playwright, Chrome DevTools MCP). Use immediately after UI or CSS edits when the dev tab was already open before editing.
 ---
 
 # Miga Agent Self-Check
 
-Verify UI and CSS edits against Miga's redacted HMR diff when a browser tab was already open on the target Vite or Webpack dev route before editing. Miga provides **evidence, not verdicts**.
+Verify UI and CSS edits against Miga's redacted HMR/Fast Refresh diff when a browser tab was already open on the target Vite, Next.js, or Webpack dev route before editing. Miga provides **evidence, not verdicts**.
 
 ## Temporal References (Zero Implicit Fallbacks)
 
