@@ -65,6 +65,17 @@ export function sanitizeToken(raw: string, maxLength = DEFAULT_TOKEN_MAX_LENGTH)
   return truncateText(trimmed, maxLength);
 }
 
+// Keeps only a short one-way fingerprint, so two images can be told apart but not identified.
+export function redactUrls(value: string): string {
+  return value.replace(/url\((?:"(?:[^"\\]|\\.)*"|[^)]*)\)/g, (url) => {
+    let hash = 5381;
+    for (let index = 0; index < url.length; index += 1) {
+      hash = (hash * 33 + url.charCodeAt(index)) % 16777213;
+    }
+    return `url([redacted:${hash.toString(36)}])`;
+  });
+}
+
 export function sanitizeClasses(
   classList: Iterable<string>,
   maxLength = DEFAULT_TOKEN_MAX_LENGTH,
@@ -76,7 +87,26 @@ export function sanitizeClasses(
       safe.add(cleaned);
     }
   }
-  return [...safe].sort();
+  return Object.freeze([...safe].sort());
+}
+
+// Selector classes per frozen list (what sanitizeClasses returns), so one list shared by many nodes
+// is sanitized for selectors once. A mutable list is sanitized on every call.
+const leafClassMemo = new WeakMap<
+  readonly string[],
+  { readonly maxLength: number; readonly leaf: readonly string[] }
+>();
+
+function selectLeafClasses(classes: readonly string[], maxLength: number): readonly string[] {
+  const memo = leafClassMemo.get(classes);
+  if (memo?.maxLength === maxLength) {
+    return memo.leaf;
+  }
+  const leaf = sanitizeClasses(classes, maxLength).slice(0, MAX_SELECTOR_CLASSES);
+  if (Object.isFrozen(classes)) {
+    leafClassMemo.set(classes, { maxLength, leaf });
+  }
+  return leaf;
 }
 
 function capSelectorPath(fullSelector: string, leafSegment: string, maxLength: number): string {
@@ -117,7 +147,7 @@ function buildLeafSegment(
       anchored: domId !== REDACTED_TOKEN,
     };
   }
-  const classes = sanitizeClasses(info.classes, tokenMaxLength).slice(0, MAX_SELECTOR_CLASSES);
+  const classes = selectLeafClasses(info.classes, tokenMaxLength);
   const classSuffix = classes.length > 0 ? `.${classes.join('.')}` : '';
   const nthSuffix =
     info.nthOfType > 1 || classes.length === 0

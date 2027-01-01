@@ -100,6 +100,7 @@ function createMinimalDiff(changes: readonly Change[], comparable = true): Diff 
       resized: changes.filter((c) => c.kind === 'resized').length,
       styleChanged: changes.filter((c) => c.kind === 'style-changed').length,
       derivedShifts: 0,
+      derivedStyles: 0,
       total: changes.length,
     },
   };
@@ -208,6 +209,20 @@ describe('formatGroupBadge', () => {
     expect(formatGroupBadge(down)).toBe('↓ 47.7px');
     expect(formatGroupBadge(narrower)).toBe('⤢ Width -16px');
     expect(formatGroupBadge(taller)).toBe('⤢ Height +24px');
+  });
+
+  it('names a style without its values when they are too long for a pill', () => {
+    const shadowed = createGroup({
+      id: 'g-long',
+      primaryKind: 'style-changed',
+      kinds: ['style-changed'],
+      styleDeltas: [
+        { property: 'opacity', before: '1', after: '0.5' },
+        { property: 'boxShadow', before: 'none', after: 'rgba(0, 0, 0, 0.2) 0px 1px 2px 0px' },
+      ],
+    });
+
+    expect(formatGroupBadge(shadowed)).toBe('~ Opacity 1→0.5 · Box shadow');
   });
 
   it('combines multi-kind deltas cleanly into one concise pill (shorthand padding + move)', () => {

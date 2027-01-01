@@ -1026,13 +1026,13 @@ test('steps through bounded edit history without historical ghost marks and togg
     const cardA = stage.querySelector<HTMLElement>('[data-miga-key="step-card-a"]');
     if (cardA !== null) cardA.style.width = '180px';
     const snap1 = miga.capture();
-    const diff1 = miga.compare(snap0, snap1);
-    miga.show(diff1);
     const cardB = stage.querySelector<HTMLElement>('[data-miga-key="step-card-b"]');
     if (cardB !== null) cardB.style.width = '200px';
+    // Capture before the first show(): the overlay's first layout (42 ms idle, 443 ms at 8x CPU
+    // throttling) would otherwise count against the capture's 100 ms budget and truncate snap2.
     const snap2 = miga.capture();
-    const diff2 = miga.compare(snap1, snap2);
-    miga.show(diff2);
+    miga.show(miga.compare(snap0, snap1));
+    miga.show(miga.compare(snap1, snap2));
     window.__migaInstance = miga;
   });
 

@@ -93,15 +93,17 @@ function formatChangeLine(
       const derivedCount = derivedCountByAncestorId.get(change.id) ?? 0;
       const derivedSuffix =
         derivedCount > 0 ? ` (+${formatPlural(derivedCount, 'derived shift')})` : '';
-      return `-> ${change.selector} moved (${formatSignedPx(change.dx)}, ${formatSignedPx(change.dy)}) [${change.confidence}]${derivedSuffix}`;
+      return `-> ${change.selector} moved (${formatSignedPx(change.dx)}, ${formatSignedPx(change.dy)}) [${change.confidence}]${ambiguousSuffix}${derivedSuffix}`;
     }
     case 'resized':
-      return `~ ${change.selector} resized (${formatSignedPx(change.dw)}, ${formatSignedPx(change.dh)}) [${change.confidence}]`;
+      return `~ ${change.selector} resized (${formatSignedPx(change.dw)}, ${formatSignedPx(change.dh)}) [${change.confidence}]${ambiguousSuffix}`;
     case 'style-changed': {
       const styles = change.styleDeltas
         .map((delta) => `${delta.property}: ${delta.before} -> ${delta.after}`)
         .join(', ');
-      return `~ ${change.selector} style ${styles} [${change.confidence}]`;
+      const inheritedCount = derivedCountByAncestorId.get(change.id) ?? 0;
+      const inheritedSuffix = inheritedCount > 0 ? ` (+${inheritedCount} inherited)` : '';
+      return `~ ${change.selector} style ${styles} [${change.confidence}]${ambiguousSuffix}${inheritedSuffix}`;
     }
   }
 }
@@ -110,8 +112,12 @@ export function exportTextSummary(diff: Diff): string {
   const lines: string[] = [];
   const { summary } = diff;
   const counts = `+${summary.added} added, -${summary.removed} removed, ->${summary.moved} moved, ~${summary.resized} resized, ~${summary.styleChanged} style`;
-  const derivedNote =
-    summary.derivedShifts > 0 ? `, ${formatPlural(summary.derivedShifts, 'derived shift')}` : '';
+  const derivedNote = [
+    [summary.derivedShifts, 'derived shift'] as const,
+    [summary.derivedStyles, 'inherited style'] as const,
+  ]
+    .map(([count, noun]) => (count > 0 ? `, ${formatPlural(count, noun)}` : ''))
+    .join('');
   if (!diff.comparable) {
     lines.push(
       `Miga Diff (incomparable: ${diff.incomparableReason ?? 'unknown'}, settle: ${diff.settleReason}): ${formatPlural(summary.total, 'change')} (${counts}${derivedNote})`,

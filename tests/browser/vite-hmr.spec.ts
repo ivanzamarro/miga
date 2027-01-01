@@ -7,6 +7,8 @@ import { expect, type Page, test } from '@playwright/test';
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import { migaVitePlugin } from '@/adapters/vite';
 import type { Diff, ExportReport, MigaDevHook, MigaInstance } from '@/index';
+import { readAsAgent } from './agent-read';
+import { openWithLateFont } from './late-font';
 
 declare global {
   interface Window {
@@ -631,6 +633,57 @@ test('migaVitePlugin tracks session cumulative, pinned baseline, reverts, and vi
     expect(afterViewportDrift.status?.cumulative.comparable).toBe(false);
     expect(afterViewportDrift.status?.baseline.comparable).toBe(false);
     expect(afterViewportDrift.cumulativePrompt).toContain('viewport-changed');
+    expect(errors).toEqual([]);
+  } finally {
+    await workspace.close();
+  }
+});
+
+test('the skill snippet, run right after each save, never returns an older edit as the latest one', async ({
+  page,
+}) => {
+  const workspace = await startHmrWorkspace({ usePlugin: true });
+  try {
+    const { errors, waitForConnected } = trackErrorsAndHmrReady(page);
+    await page.goto(workspace.url);
+    await page.waitForFunction(() => window.__MIGA__ !== undefined);
+    await waitForConnected;
+    const cssPath = join(workspace.dir, 'src/style.css');
+    const css = readFileSync(cssPath, 'utf8').replace('padding: 8px;', 'padding: 16px;');
+
+    writeFileSync(cssPath, css, 'utf8');
+    const visible = await readAsAgent(page, 0);
+    writeFileSync(cssPath, `${css}\n.matches-nothing { padding: 99px; }\n`, 'utf8');
+    const noEffect = await readAsAgent(page, visible.status.update.count);
+
+    expect(visible.status.update.pending).toBe(false);
+    expect(visible.latest).toContain('8px → 16px');
+    expect(noEffect.status.update.pending).toBe(false);
+    expect(noEffect.status.update.count).toBeGreaterThan(visible.status.update.count);
+    expect(noEffect.latest).toContain('(0 elements)');
+    expect(errors).toEqual([]);
+  } finally {
+    await workspace.close();
+  }
+});
+
+test('a web font that arrives after the page opens is not reported as a session change', async ({
+  page,
+}) => {
+  const workspace = await startHmrWorkspace({ usePlugin: true });
+  try {
+    const cssPath = join(workspace.dir, 'src/style.css');
+    const css = readFileSync(cssPath, 'utf8');
+    const { errors, waitForConnected } = trackErrorsAndHmrReady(page);
+    const letFontIn = await openWithLateFont(page, workspace.url, '#app');
+    await waitForConnected;
+    await letFontIn();
+
+    writeFileSync(cssPath, css.replace('padding: 8px;', 'padding: 16px;'), 'utf8');
+    const { latest } = await readAsAgent(page, 0);
+
+    expect(latest).toContain('Padding 8px → 16px');
+    expect(await page.evaluate(() => window.__MIGA__?.getCumulativePrompt())).toBe(latest);
     expect(errors).toEqual([]);
   } finally {
     await workspace.close();

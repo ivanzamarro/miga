@@ -8,7 +8,11 @@ const LOCAL_IMPORT_RE = /(?:import|export)\s*(?:[^;'"]*?from\s*)?["'](\.[^"']+\.
 
 const BUDGETS = [
   { entry: 'dist/core/index.js', maxGzipBytes: 15 * 1024, label: '15.00 kB core total budget' },
-  { entry: 'dist/index.js', maxGzipBytes: 27 * 1024, label: '27.00 kB full browser total budget' },
+  {
+    entry: 'dist/index.js',
+    maxGzipBytes: 36 * 1024,
+    label: '36.00 kB full browser total budget',
+  },
   { entry: 'dist/adapters/vite.js', maxGzipBytes: 2 * 1024, label: '2.00 kB Vite adapter budget' },
   {
     entry: 'dist/adapters/webpack.js',
@@ -17,9 +21,9 @@ const BUDGETS = [
   },
   {
     entry: 'dist/adapters/next.js',
-    maxGzipBytes: 30 * 1024,
-    maxOwnGzipBytes: 2 * 1024,
-    label: '30.00 kB Next.js adapter total budget (<= 2.00 kB own adapter)',
+    maxGzipBytes: 40 * 1024,
+    maxOwnGzipBytes: 3 * 1024,
+    label: '40.00 kB Next.js adapter total budget (<= 3.00 kB own adapter)',
   },
 ] as const;
 

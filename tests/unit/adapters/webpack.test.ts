@@ -262,6 +262,52 @@ describe('attachWebpack', () => {
     expect(onDiffCalls).toHaveLength(0);
   });
 
+  it('signals that an update started when it applies, but not on a no-op check', async () => {
+    const fakeHot = createFakeWebpackHot();
+    const harness = createFakeTarget([makeSnapshot(10)]);
+    const events: string[] = [];
+    const detach = attachWebpack(harness.target, fakeHot.hot, {
+      onUpdate: (phase) => events.push(phase),
+      onDiff: (diff) => events.push(`diff:${diff.changes.length}`),
+    });
+
+    for (const status of ['check', 'idle']) {
+      fakeHot.emitStatus(status);
+    }
+    const afterNoOp = [...events];
+    for (const status of ['check', 'prepare', 'ready', 'dispose', 'apply', 'idle']) {
+      fakeHot.emitStatus(status);
+    }
+    harness.settles[0]?.resolve('settled');
+    await flushMicrotasks();
+    detach();
+
+    expect(afterNoOp).toEqual([]);
+    expect(events).toEqual(['started', 'diff:0']);
+  });
+
+  it('still reports an update when a no-op check runs while it settles', async () => {
+    const fakeHot = createFakeWebpackHot();
+    const harness = createFakeTarget([makeSnapshot(0), makeSnapshot(0), makeSnapshot(12)]);
+    const onDiffCalls: Diff[] = [];
+    const detach = attachWebpack(harness.target, fakeHot.hot, {
+      onDiff: (diff) => onDiffCalls.push(diff),
+    });
+
+    for (const status of ['check', 'prepare', 'ready', 'dispose', 'apply', 'idle']) {
+      fakeHot.emitStatus(status);
+    }
+    for (const status of ['check', 'idle']) {
+      fakeHot.emitStatus(status);
+    }
+    harness.settles[0]?.resolve('settled');
+    await flushMicrotasks();
+    detach();
+
+    expect(onDiffCalls).toHaveLength(1);
+    expect(onDiffCalls[0]?.changes[0]?.dx).toBe(12);
+  });
+
   it('propagates timeout settleReason cleanly to compare, show, and onDiff', async () => {
     const fakeHot = createFakeWebpackHot();
     const harness = createFakeTarget([makeSnapshot(0), makeSnapshot(0), makeSnapshot(12)]);
@@ -494,12 +540,14 @@ describe('attachWebpack', () => {
     expect(harnessWithoutRemove.shown).toHaveLength(0);
   });
 
-  it('reuses the initial attach snapshot for onSessionBaseline and forwards after snapshots to onDiff', async () => {
+  it('moves the session baseline to the page just before the first edit and forwards after snapshots to onDiff', async () => {
     const initial = makeSnapshot(0, 1);
     const before1 = makeSnapshot(0, 2);
     const after1 = makeSnapshot(24, 3);
+    const before2 = makeSnapshot(24, 4);
+    const after2 = makeSnapshot(48, 5);
     const fakeHot = createFakeWebpackHot();
-    const harness = createFakeTarget([initial, before1, after1]);
+    const harness = createFakeTarget([initial, before1, after1, before2, after2]);
     const sessionBaselines: Snapshot[] = [];
     const diffAfters: Array<Snapshot | undefined> = [];
     const detach = attachWebpack(harness.target, fakeHot.hot, {
@@ -515,10 +563,15 @@ describe('attachWebpack', () => {
     fakeHot.emitStatus('idle');
     harness.settles[0]?.resolve('settled');
     await flushMicrotasks();
+    fakeHot.emitStatus('prepare');
+    fakeHot.emitStatus('apply');
+    fakeHot.emitStatus('idle');
+    harness.settles[1]?.resolve('settled');
+    await flushMicrotasks();
     detach();
 
-    expect(sessionBaselines).toHaveLength(1);
-    expect(diffAfters).toEqual([after1]);
+    expect(sessionBaselines).toEqual([initial, before1]);
+    expect(diffAfters).toEqual([after1, after2]);
   });
 
   it('automatically detaches when hot.dispose fires', async () => {
@@ -679,6 +732,7 @@ describe('migaWebpackPlugin', () => {
     expect(script).toContain('globalThis.__MIGA__ = dev.hook;');
     expect(script).toContain('onSessionBaseline: dev.onSessionBaseline');
     expect(script).toContain('onDiff: dev.onDiff');
+    expect(script).toContain('onUpdate: dev.onUpdate');
     expect(script).toContain('dev.dispose();');
     expect(script).toContain('delete globalThis.__MIGA__;');
     expect(script).toContain('"#app"');

@@ -22,8 +22,11 @@ export interface AttachViteOptions {
   readonly timeoutMs?: number;
   readonly geometryTolerancePx?: number;
   readonly viewportTolerancePx?: number;
+  /** Called again with a newer page until the first edit: fonts and images arrive late. */
   readonly onSessionBaseline?: (snapshot: Snapshot) => void;
   readonly onDiff?: (diff: Diff, after?: Snapshot) => void;
+  /** An update is being applied; `onDiff` follows once it settles. */
+  readonly onUpdate?: (phase: 'started') => void;
 }
 
 export function isViteHotLike(value: unknown): value is ViteHotLike {
@@ -76,9 +79,10 @@ export function attachVite(
 
   let active = true;
   let sessionBaselineSent = false;
+  let edited = false;
   let pendingBefore: Snapshot | null = null;
   const emitSessionBaselineIfReady = (snapshot: Snapshot | null): void => {
-    if (!sessionBaselineSent && snapshot !== null && snapshot.nodes.length > 0) {
+    if (!(sessionBaselineSent && edited) && snapshot !== null && snapshot.nodes.length > 0) {
       sessionBaselineSent = true;
       options?.onSessionBaseline?.(snapshot);
     }
@@ -105,6 +109,7 @@ export function attachVite(
     if (!active) {
       return;
     }
+    options?.onUpdate?.('started');
     cancelActiveSettle();
     if (pendingBefore === null) {
       const captured = captureSafely();
@@ -120,6 +125,7 @@ export function attachVite(
     if (!active) {
       return;
     }
+    edited = true;
     cancelActiveSettle();
     const before = pendingBefore ?? lastKnownBaseline;
     if (before === null) {
@@ -249,6 +255,7 @@ function buildPluginBootstrap(options?: MigaVitePluginOptions): string {
     '    timeoutMs: cfg.timeoutMs,',
     '    onSessionBaseline: dev.onSessionBaseline,',
     '    onDiff: dev.onDiff,',
+    '    onUpdate: dev.onUpdate,',
     '  });',
     '  import.meta.hot.dispose(() => {',
     '    detach();',

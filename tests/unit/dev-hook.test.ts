@@ -222,6 +222,26 @@ describe('createDevHook (Latest, Session, and Pinned baseline references)', () =
     miga.dispose();
   });
 
+  it('takes a newer session baseline until the first diff, and none after it', () => {
+    const miga = createMiga();
+    const dev = createDevHook(miga);
+    const fontLoading = snapState({ headerPadding: '12px', cardMargin: '0px', buttonHeight: 30 });
+    const fontReady = snapState({ headerPadding: '12px', cardMargin: '0px', buttonHeight: 40 });
+    const edited = snapState({ headerPadding: '24px', cardMargin: '0px', buttonHeight: 40 });
+
+    dev.onSessionBaseline(fontLoading);
+    dev.onSessionBaseline(fontReady);
+    dev.onDiff(miga.compare(fontReady, edited, { settleReason: 'settled' }), edited);
+    dev.onSessionBaseline(edited);
+
+    expect(dev.hook.getCumulativeReport()?.changes.map((c) => c.selector)).toEqual([
+      'header[data-miga-key="site-header"]',
+    ]);
+
+    dev.dispose();
+    miga.dispose();
+  });
+
   it('preserves the original session snapshot across edit history rotation', () => {
     const miga = createMiga({ maxHistory: 3 });
     const dev = createDevHook(miga);
@@ -611,5 +631,60 @@ describe('createDevHook (Latest, Session, and Pinned baseline references)', () =
     dev2.dispose();
     miga1.dispose();
     miga2.dispose();
+  });
+});
+
+describe('createDevHook update status', () => {
+  const plain = { headerPadding: '12px', cardMargin: '0px', buttonHeight: 40 };
+  const s0 = snapState(plain);
+  const s1 = snapState({ ...plain, buttonHeight: 60 });
+
+  it('tells an agent whether the latest report describes the last update that reached the page', () => {
+    vi.useFakeTimers();
+    try {
+      const miga = createMiga();
+      const dev = createDevHook(miga);
+      const readUpdate = () => dev.hook.getStatus().update;
+
+      const untouched = readUpdate();
+      dev.onUpdate('started');
+      const running = readUpdate();
+      dev.onDiff(miga.compare(s0, s1), s1);
+      dev.onUpdate('unchanged');
+      vi.advanceTimersByTime(250);
+      const changed = readUpdate();
+      dev.onUpdate('started');
+      dev.onUpdate('unchanged');
+      const noEffect = readUpdate();
+      const staleReport = dev.hook.getLastReport();
+
+      expect(untouched).toEqual({ pending: false, count: 0, latestFrom: 0, ageMs: null });
+      expect(running).toEqual({ pending: true, count: 0, latestFrom: 0, ageMs: null });
+      expect(changed).toEqual({ pending: false, count: 1, latestFrom: 1, ageMs: 250 });
+      expect(noEffect).toEqual({ pending: false, count: 2, latestFrom: 1, ageMs: 0 });
+      expect(staleReport?.summary.resized).toBe(1);
+      dev.dispose();
+      miga.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops waiting on a skipped update without counting it, and resets on dispose', () => {
+    const miga = createMiga();
+    const dev = createDevHook(miga);
+
+    dev.onUpdate('started');
+    dev.onUpdate('skipped');
+    const skipped = dev.hook.getStatus().update;
+    dev.onDiff(miga.compare(s0, s1), s1);
+    dev.onUpdate('started');
+    dev.dispose();
+    dev.onUpdate('started');
+    const disposed = dev.hook.getStatus().update;
+    miga.dispose();
+
+    expect(skipped).toEqual({ pending: false, count: 0, latestFrom: 0, ageMs: null });
+    expect(disposed).toEqual({ pending: false, count: 0, latestFrom: 0, ageMs: null });
   });
 });

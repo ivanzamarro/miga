@@ -16,6 +16,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.repository == 'ivanzamarro/miga'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +34,7 @@ jobs:
           path: dist-site
 
   deploy:
+    if: github.repository == 'ivanzamarro/miga'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

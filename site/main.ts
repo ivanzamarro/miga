@@ -52,16 +52,22 @@ const SETUP_SNIPPETS = {
 
 const AGENT_SNIPPETS = {
   eval: [
-    '(() => {',
+    '(async (seen) => {',
     '  const m = globalThis.__MIGA__;',
     '  if (!m) return null;',
+    '  const end = Date.now() + 5000;',
+    '  while (Date.now() < end) {',
+    '    const { pending, count } = m.getStatus().update;',
+    '    if (!pending && count > seen) break;',
+    '    await new Promise((done) => setTimeout(done, 100));',
+    '  }',
     '  return {',
     '    status: m.getStatus(),',
     '    latest: m.getLastPrompt(),',
     '    baseline: m.getBaselinePrompt(),',
     '    cumulative: m.getCumulativePrompt(),',
     '  };',
-    '})()',
+    '})(0)',
   ].join('\n'),
   skill: [
     '<!-- In AGENTS.md or CLAUDE.md -->',
@@ -108,7 +114,7 @@ const USE_CASE_RECIPES: readonly UseCaseRecipe[] = [
       '- **button.pill in site-footer** (`footer.site-footer > button.pill`): Padding 10px → 16px, Radius 8px → 999px, Size +12×12px',
       '+ 5 elements shifted ↓ 12px',
     ].join('\n'),
-    tip: 'Miga captures document coordinates across up to 1,000 visible nodes (not just the current viewport) and tracks geometry plus 12 whitelisted styles—not box-shadow, opacity, or ::before/::after.',
+    tip: 'Miga captures up to 5,000 visible nodes, not just the current viewport. It tracks geometry plus 44 styles, ::before, ::after, and open shadow roots. It never reads text, so a typo that keeps the same size goes unseen.',
   },
   {
     id: 'review',
@@ -152,8 +158,8 @@ const USE_CASE_RECIPES: readonly UseCaseRecipe[] = [
       'The app is open at http://localhost:5173 with Miga active. Follow node_modules/miga-ui/skills/miga/SKILL.md:',
       '',
       '1. Tighten .summary-row padding from 12px to 8px inside the cart summary card.',
-      '2. After HMR settles, run one read-only browser eval against globalThis.__MIGA__ (getStatus, getLastPrompt, getBaselinePrompt, getCumulativePrompt).',
-      "3. Fail closed if comparable === false, continuityBroken === true, settleReason === 'timeout', or truncated === true; fix any unintended drift before finishing.",
+      '2. Right after saving, run the one read-only browser eval from the skill. It waits for HMR to settle and returns status, latest, baseline, and cumulative.',
+      "3. Check status.update to confirm that latest describes your edit. Fail closed if comparable === false, continuityBroken === true, settleReason === 'timeout', or truncated === true; fix any unintended drift before finishing.",
     ].join('\n'),
     outputTag: 'globalThis.__MIGA__ · 1-call eval',
     output: [
@@ -290,7 +296,6 @@ interface CartRefs {
   readonly subtotalVal: HTMLElement;
   readonly totalVal: HTMLElement;
   readonly checkoutBtn: HTMLButtonElement;
-  readonly noteInput: HTMLInputElement;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -412,7 +417,6 @@ function renderCartSpecimen(container: HTMLElement): CartRefs {
     subtotalVal,
     totalVal,
     checkoutBtn,
-    noteInput,
   };
 }
 
@@ -636,8 +640,8 @@ function renderChangesPanel(
       countEl,
       metaEl,
       'Clean slate — 0 changes.',
-      'Ignored [data-clock] ticks and non-whitelisted hover states are filtered out automatically.',
-      '0 changes detected (ignored clock & hover produced zero noise).',
+      'Ignored [data-clock] ticks and class changes that paint nothing are filtered out.',
+      '0 changes detected (a clock tick and a class change produced zero noise).',
     );
     return;
   }
@@ -1119,14 +1123,13 @@ function initShowcase(): void {
     const before = miga.capture();
     clockOffsetSeconds += 1;
     updateClock();
-    refs.checkoutBtn.classList.add('is-noise-hover');
-    refs.noteInput.focus({ preventScroll: true });
+    refs.checkoutBtn.classList.add('is-rerendered');
     const after = miga.capture();
-    refs.checkoutBtn.classList.remove('is-noise-hover');
+    refs.checkoutBtn.classList.remove('is-rerendered');
     const noiseDiff = miga.compare(before, after, { settleReason: 'manual' });
     statusEl.textContent =
       noiseDiff.summary.total === 0
-        ? 'Noise check: 0 changes detected. Ignored [data-clock] and hover/focus produced zero false positives.'
+        ? 'Noise check: 0 changes detected. The ignored [data-clock] ticked and a class that paints nothing was added.'
         : `Noise check: ${noiseDiff.summary.total} changes detected.`;
     if (!hasActiveMutation(mutations)) {
       currentDiff = noiseDiff;

@@ -4,6 +4,7 @@ import {
   formatStyleRows,
   type GroupedDiff,
   groupDiffForReview,
+  type StyleDisplayRow,
 } from '../core/group';
 import type { ChangeKind, Diff, NodeRecord, Rect } from '../core/types';
 
@@ -96,13 +97,21 @@ function formatResizeClause(dw: number, dh: number): string {
   return `${formatSignedPx(dw)}×${formatNumber(dh)}px`;
 }
 
+const MAX_BADGE_VALUES = 24;
+
+// Colors and long values (shadows, gradients) only read well in the panel.
+function formatStyleClause(row: StyleDisplayRow): string {
+  const values = `${row.before}→${row.after}`;
+  return row.isColor || values.length > MAX_BADGE_VALUES ? row.label : `${row.label} ${values}`;
+}
+
 export function formatGroupBadge(group: ElementDiffGroup): string {
   if (group.primaryKind === 'added' || group.primaryKind === 'removed') {
     return `${symbolForKind(group.primaryKind)} ${group.label}`;
   }
   const clauses: string[] = [];
   for (const row of formatStyleRows(group.styleDeltas)) {
-    clauses.push(row.isColor ? row.label : `${row.label} ${row.before}→${row.after}`);
+    clauses.push(formatStyleClause(row));
     if (clauses.length >= 2) {
       break;
     }
