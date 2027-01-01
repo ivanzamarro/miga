@@ -23,8 +23,11 @@ export interface AttachWebpackOptions {
   readonly timeoutMs?: number;
   readonly geometryTolerancePx?: number;
   readonly viewportTolerancePx?: number;
+  /** Called again with a newer page until the first edit: fonts and images arrive late. */
   readonly onSessionBaseline?: (snapshot: Snapshot) => void;
   readonly onDiff?: (diff: Diff, after?: Snapshot) => void;
+  /** An update is being applied; `onDiff` follows once it settles. */
+  readonly onUpdate?: (phase: 'started') => void;
 }
 
 export function isWebpackHotLike(value: unknown): value is WebpackHotLike {
@@ -82,9 +85,10 @@ export function attachWebpack(
   let active = true;
   let sawApply = false;
   let sessionBaselineSent = false;
+  let edited = false;
   let pendingBefore: Snapshot | null = null;
   const emitSessionBaselineIfReady = (snapshot: Snapshot | null): void => {
-    if (!sessionBaselineSent && snapshot !== null && snapshot.nodes.length > 0) {
+    if (!(sessionBaselineSent && edited) && snapshot !== null && snapshot.nodes.length > 0) {
       sessionBaselineSent = true;
       options?.onSessionBaseline?.(snapshot);
     }
@@ -150,6 +154,16 @@ export function attachWebpack(
     });
   };
 
+  const onIdle = (): void => {
+    if (sawApply) {
+      sawApply = false;
+      onIdleAfterApply();
+    } else if (activeSettle === null) {
+      // A no-op check (e.g. polling) must not drop the update that is still settling.
+      pendingBefore = null;
+    }
+  };
+
   const onFullReload = (): void => {
     cancelActiveSettle();
     sawApply = false;
@@ -173,6 +187,8 @@ export function attachWebpack(
     if (status === 'apply') {
       cancelActiveSettle();
       sawApply = true;
+      edited = true;
+      options?.onUpdate?.('started');
       return;
     }
     if (status === 'abort' || status === 'fail') {
@@ -180,12 +196,7 @@ export function attachWebpack(
       return;
     }
     if (status === 'idle') {
-      if (sawApply) {
-        sawApply = false;
-        onIdleAfterApply();
-      } else {
-        pendingBefore = null;
-      }
+      onIdle();
     }
   };
 
@@ -268,7 +279,10 @@ function isNonBrowserTarget(target: unknown): boolean {
   return false;
 }
 
-function buildPluginBootstrap(options?: MigaWebpackPluginOptions): string {
+function buildPluginBootstrap(
+  options: MigaWebpackPluginOptions | undefined,
+  framework: 'webpack' | 'next',
+): string {
   const config: {
     rootSelector?: string;
     ignore?: readonly string[];
@@ -294,7 +308,9 @@ function buildPluginBootstrap(options?: MigaWebpackPluginOptions): string {
   const serialized = JSON.stringify(config).replace(/</g, '\\u003c');
   return [
     "import { createDevHook, createMiga } from 'miga-ui';",
-    "import { attachWebpack } from 'miga-ui/webpack';",
+    framework === 'next'
+      ? "import { attachNext } from 'miga-ui/next';"
+      : "import { attachWebpack } from 'miga-ui/webpack';",
     `const cfg = ${serialized};`,
     'const hot = import.meta.webpackHot;',
     'if (hot) {',
@@ -306,11 +322,14 @@ function buildPluginBootstrap(options?: MigaWebpackPluginOptions): string {
     '    const miga = createMiga({ root, ignore: cfg.ignore, initialOpen: cfg.initialOpen });',
     '    const dev = createDevHook(miga);',
     '    globalThis.__MIGA__ = dev.hook;',
-    '    const detach = attachWebpack(miga, hot, {',
+    framework === 'next'
+      ? '    const detach = attachNext(miga, { root, ignore: cfg.ignore,'
+      : '    const detach = attachWebpack(miga, hot, {',
     '      quietMs: cfg.quietMs,',
     '      timeoutMs: cfg.timeoutMs,',
     '      onSessionBaseline: dev.onSessionBaseline,',
     '      onDiff: dev.onDiff,',
+    '      onUpdate: dev.onUpdate,',
     '    });',
     '    cleanup = () => {',
     '      detach();',
@@ -338,8 +357,12 @@ function buildPluginBootstrap(options?: MigaWebpackPluginOptions): string {
   ].join('\n');
 }
 
-export function migaWebpackPlugin(options?: MigaWebpackPluginOptions): WebpackPluginLike {
-  const entryUri = `data:text/javascript;charset=utf-8,${encodeURIComponent(buildPluginBootstrap(options))}`;
+/** `framework` is set by `withMiga()`: Next.js applies server component edits without webpack HMR. */
+export function migaWebpackPlugin(
+  options?: MigaWebpackPluginOptions,
+  framework: 'webpack' | 'next' = 'webpack',
+): WebpackPluginLike {
+  const entryUri = `data:text/javascript;charset=utf-8,${encodeURIComponent(buildPluginBootstrap(options, framework))}`;
   return {
     apply<TCompiler extends WebpackCompilerLike<TCompiler>>(compiler: TCompiler): void {
       if (compiler.options?.mode !== 'development') {

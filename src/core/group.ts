@@ -6,6 +6,7 @@ import type {
   MatchConfidence,
   NodeRecord,
   StyleDelta,
+  StyleProp,
   WhitelistedStyleProp,
 } from './types';
 
@@ -188,7 +189,7 @@ export interface StyleDisplayRow {
 }
 
 function collectBoxStyleRows(
-  byProp: ReadonlyMap<WhitelistedStyleProp, StyleDelta>,
+  byProp: ReadonlyMap<StyleProp, StyleDelta>,
   props: readonly [
     WhitelistedStyleProp,
     WhitelistedStyleProp,
@@ -235,11 +236,27 @@ function collectBoxStyleRows(
   return rows;
 }
 
+const STYLE_LABELS: Readonly<Record<string, string>> = {
+  backgroundColor: 'background',
+  borderRadius: 'radius',
+  textDecorationLine: 'text decoration',
+  zIndex: 'z-index',
+};
+
+function labelStyle(property: StyleProp): string {
+  const name = property.replace(/^::\w+ /, '');
+  const words =
+    STYLE_LABELS[name] ?? name.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`);
+  return name === property
+    ? words.charAt(0).toUpperCase() + words.slice(1)
+    : property.replace(name, words);
+}
+
 export function formatStyleRows(styleDeltas: readonly StyleDelta[]): StyleDisplayRow[] {
   if (styleDeltas.length === 0) {
     return [];
   }
-  const byProp = new Map<WhitelistedStyleProp, StyleDelta>();
+  const byProp = new Map<StyleProp, StyleDelta>();
   for (const delta of styleDeltas) {
     byProp.set(delta.property, delta);
   }
@@ -255,16 +272,14 @@ export function formatStyleRows(styleDeltas: readonly StyleDelta[]): StyleDispla
       'Margin',
     ),
   ];
-  const scalarLabels: readonly [WhitelistedStyleProp, string, boolean][] = [
-    ['color', 'Color', true],
-    ['backgroundColor', 'Background', true],
-    ['fontSize', 'Font size', false],
-    ['borderRadius', 'Radius', false],
-  ];
-  for (const [prop, label, isColor] of scalarLabels) {
-    const delta = byProp.get(prop);
-    if (delta !== undefined) {
-      rows.push({ label, before: delta.before, after: delta.after, isColor });
+  for (const { property, before, after } of byProp.values()) {
+    if (!/^(?:padding|margin)/.test(property)) {
+      rows.push({
+        label: labelStyle(property),
+        before,
+        after,
+        isColor: /(?:^|\s)(?:color|backgroundColor|fill|stroke)$/.test(property),
+      });
     }
   }
   return rows;

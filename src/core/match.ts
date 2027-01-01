@@ -1,4 +1,5 @@
-// Four-tier deterministic node matcher (explicit-key -> unique-id -> node-ref -> heuristic).
+// Deterministic node matcher: explicit-key -> unique-id -> node-ref -> sibling sequence -> heuristic.
+import { alignSiblingLists } from './align';
 import { buildIdentityIndex } from './identity';
 import type { MatchConfidence, NodeRecord, Rect } from './types';
 
@@ -6,6 +7,8 @@ export interface MatchedPair {
   readonly before: NodeRecord;
   readonly after: NodeRecord;
   readonly confidence: MatchConfidence;
+  /** An identical sibling could be the real counterpart. */
+  readonly ambiguous: boolean;
 }
 
 export interface MatchResult {
@@ -21,6 +24,9 @@ interface MatchState {
   readonly matchedBeforeIds: Set<string>;
   readonly matchedAfterIds: Set<string>;
   readonly beforeToAfterId: Map<string, string>;
+  readonly ambiguousPairIds: Set<string>;
+  readonly alignedParentIds: Set<string>;
+  readonly slots: Map<NodeRecord, Slot>;
   readonly ambiguousBeforeIds: Set<string>;
   readonly ambiguousAfterIds: Set<string>;
 }
@@ -35,8 +41,12 @@ function recordMatch(
   before: NodeRecord,
   after: NodeRecord,
   confidence: MatchConfidence,
+  ambiguous = false,
 ): void {
-  state.matched.push({ before, after, confidence });
+  state.matched.push({ before, after, confidence, ambiguous });
+  if (ambiguous) {
+    state.ambiguousPairIds.add(before.id);
+  }
   state.matchedBeforeIds.add(before.id);
   state.matchedAfterIds.add(after.id);
   state.beforeToAfterId.set(before.id, after.id);
@@ -60,17 +70,17 @@ function matchByUniqueMap<K>(
   }
 }
 
+// A key of undefined leaves the node out of every group.
 function groupByKey(
   nodes: readonly NodeRecord[],
-  getKey: (node: NodeRecord) => string,
-  skipIds?: ReadonlySet<string>,
+  getKey: (node: NodeRecord) => string | undefined,
 ): Map<string, NodeRecord[]> {
   const groups = new Map<string, NodeRecord[]>();
   for (const node of nodes) {
-    if (skipIds?.has(node.id)) {
+    const key = getKey(node);
+    if (key === undefined) {
       continue;
     }
-    const key = getKey(node);
     const bucket = groups.get(key);
     if (bucket !== undefined) {
       bucket.push(node);
@@ -79,6 +89,132 @@ function groupByKey(
     }
   }
   return groups;
+}
+
+function markAmbiguous(ids: Set<string>, nodes: readonly NodeRecord[]): void {
+  for (const node of nodes) {
+    ids.add(node.id);
+  }
+}
+
+function alignSiblings(
+  state: MatchState,
+  before: readonly NodeRecord[],
+  after: readonly NodeRecord[],
+  parentAmbiguous: boolean,
+): void {
+  const { pairs, unsureBefore, unsureAfter } = alignSiblingLists(before, after);
+  const isSmall = before.length * after.length <= MAX_HEURISTIC_PAIRS;
+  const offsetOf = (pair: readonly [number, number] | undefined): string => {
+    const [a, b] = [before[pair?.[0] ?? -1]?.docRect, after[pair?.[1] ?? -1]?.docRect];
+    return a !== undefined && b !== undefined ? `${b.x - a.x},${b.y - a.y}` : '';
+  };
+  let flow = '0,0';
+  pairs.forEach((pair, index) => {
+    const [beforeNode, afterNode] = [before[pair[0]], after[pair[1]]];
+    const offset = offsetOf(pair);
+    const unsure = unsureBefore.has(pair[0]) || unsureAfter.has(pair[1]);
+    // An unsure pair may stay put or move along with its neighbors. That it moved on its own would
+    // be a guess, so geometry decides that one.
+    const followsFlow = ['0,0', flow, offsetOf(pairs[index + 1])].includes(offset);
+    if (
+      beforeNode !== undefined &&
+      afterNode !== undefined &&
+      (followsFlow || !(unsure && isSmall))
+    ) {
+      flow = offset;
+      recordMatch(state, beforeNode, afterNode, 'heuristic', parentAmbiguous || unsure);
+    }
+  });
+  markAmbiguous(
+    state.ambiguousBeforeIds,
+    before.filter((node, index) => unsureBefore.has(index) && !state.matchedBeforeIds.has(node.id)),
+  );
+  markAmbiguous(
+    state.ambiguousAfterIds,
+    after.filter((node, index) => unsureAfter.has(index) && !state.matchedAfterIds.has(node.id)),
+  );
+}
+
+// Remounted trees have no keys or refs, but their structure still pairs them in linear time: alike
+// unmatched children of a matched parent, in order. Parents come first in document order, so each
+// new pair cascades to its children. A parent with a child that is still the same DOM element did
+// not remount: its unmatched children are real additions and removals, left to the heuristic.
+function matchChildrenInOrder(
+  state: MatchState,
+  beforeNodes: readonly NodeRecord[],
+  afterNodes: readonly NodeRecord[],
+): void {
+  if (state.matched.length === beforeNodes.length || state.matched.length === afterNodes.length) {
+    return;
+  }
+  const keptParentIds = new Set(
+    state.matched
+      .filter(
+        (pair) => pair.before.nodeRefId !== null && pair.before.nodeRefId === pair.after.nodeRefId,
+      )
+      .map((pair) => pair.before.parentId),
+  );
+  const unmatchedChildren = (nodes: readonly NodeRecord[], matchedIds: ReadonlySet<string>) =>
+    groupByKey(nodes, (node) =>
+      matchedIds.has(node.id) ? undefined : (node.parentId ?? undefined),
+    );
+  const afterChildren = unmatchedChildren(afterNodes, state.matchedAfterIds);
+  for (const [parentId, beforeSiblings] of unmatchedChildren(beforeNodes, state.matchedBeforeIds)) {
+    const afterSiblings = afterChildren.get(state.beforeToAfterId.get(parentId) ?? '');
+    // What a first pass left over differs for a reason: a second one must not pair it.
+    if (
+      afterSiblings !== undefined &&
+      !keptParentIds.has(parentId) &&
+      !state.alignedParentIds.has(parentId)
+    ) {
+      state.alignedParentIds.add(parentId);
+      alignSiblings(state, beforeSiblings, afterSiblings, state.ambiguousPairIds.has(parentId));
+    }
+  }
+}
+
+// Where an unpaired node sits: its closest paired ancestor, and the paired child just before it there.
+interface Slot {
+  readonly anchorId: string;
+  readonly afterId: string;
+  /** No sibling looks like it, so it can be recognized anywhere in the list. */
+  readonly unique: boolean;
+}
+
+function collectSlots(
+  slots: Map<NodeRecord, Slot>,
+  nodes: readonly NodeRecord[],
+  toAfterId: (id: string) => string | undefined,
+): void {
+  const kindOf = (node: NodeRecord): string => `${node.parentId}|${node.structuralSignature}`;
+  const kindCounts = new Map<string, number>();
+  for (const node of nodes) {
+    kindCounts.set(kindOf(node), (kindCounts.get(kindOf(node)) ?? 0) + 1);
+  }
+  const previous = new Map<string, string>();
+  const slotById = new Map<string, Slot>();
+  for (const node of nodes) {
+    const parentId = node.parentId ?? '';
+    const afterId = toAfterId(node.id);
+    if (afterId !== undefined) {
+      previous.set(parentId, afterId);
+      continue;
+    }
+    const slot = slotById.get(parentId) ?? {
+      anchorId: toAfterId(parentId) ?? '',
+      afterId: previous.get(parentId) ?? '',
+      unique: kindCounts.get(kindOf(node)) === 1,
+    };
+    slotById.set(node.id, slot);
+    slots.set(node, slot);
+  }
+}
+
+// Two lookalikes in different slots of the same ancestor are a removal and an addition.
+function haveDifferentSlots(state: MatchState, before: NodeRecord, after: NodeRecord): boolean {
+  const [a, b] = [state.slots.get(before), state.slots.get(after)];
+  return a?.anchorId === b?.anchorId && a?.afterId !== b?.afterId && !(a?.unique && b?.unique);
 }
 
 function scoreParent(
@@ -137,19 +273,22 @@ function scoreGeometry(beforeRect: Rect, afterRect: Rect): number {
 }
 
 function scoreCandidate(
+  state: MatchState,
   before: NodeRecord,
   after: NodeRecord,
   beforeClasses: ReadonlySet<string>,
   afterClasses: ReadonlySet<string>,
-  beforeToAfterId: ReadonlyMap<string, string>,
 ): number {
+  if (haveDifferentSlots(state, before, after)) {
+    return 0;
+  }
   const signatureBonus =
     before.structuralSignature.length > 0 &&
     before.structuralSignature === after.structuralSignature
       ? 0.1
       : 0;
   return (
-    scoreParent(before, after, beforeToAfterId) +
+    scoreParent(before, after, state.beforeToAfterId) +
     scoreRole(before.role, after.role) +
     scoreClasses(beforeClasses, afterClasses) +
     signatureBonus +
@@ -209,13 +348,7 @@ function resolveHeuristicBucket(
       if (afterNode === undefined || afterClasses === undefined || colEntry === undefined) {
         continue;
       }
-      const score = scoreCandidate(
-        beforeNode,
-        afterNode,
-        beforeClasses,
-        afterClasses,
-        state.beforeToAfterId,
-      );
+      const score = scoreCandidate(state, beforeNode, afterNode, beforeClasses, afterClasses);
       scores[i * cols + j] = score;
       updateTopTwo(rowEntry, score, j);
       updateTopTwo(colEntry, score, i);
@@ -242,13 +375,9 @@ function resolveTagGroup(
       continue;
     }
     if (beforeBucket.length * afterBucket.length > MAX_HEURISTIC_PAIRS) {
-      // shortcut: skip O(n^2) matrix above MAX_HEURISTIC_PAIRS identical-structure pairs, upgrade to spatial bucketing if huge unkeyed lists need heuristic matching.
-      for (const node of beforeBucket) {
-        state.ambiguousBeforeIds.add(node.id);
-      }
-      for (const node of afterBucket) {
-        state.ambiguousAfterIds.add(node.id);
-      }
+      // No O(n^2) matrix for huge alike buckets; sibling order already paired what structure can.
+      markAmbiguous(state.ambiguousBeforeIds, beforeBucket);
+      markAmbiguous(state.ambiguousAfterIds, afterBucket);
       continue;
     }
     resolveHeuristicBucket(state, beforeBucket, afterBucket);
@@ -281,7 +410,10 @@ function acceptMutualBestPairs(
     const beforeNode = beforeGroup[i];
     const afterNode = afterGroup[j];
     if (beforeNode !== undefined && afterNode !== undefined) {
-      recordMatch(state, beforeNode, afterNode, 'heuristic');
+      // Sibling order already left these in doubt; being the closest does not settle it.
+      const isUnsure =
+        state.ambiguousBeforeIds.has(beforeNode.id) || state.ambiguousAfterIds.has(afterNode.id);
+      recordMatch(state, beforeNode, afterNode, 'heuristic', isUnsure);
     }
   }
 }
@@ -321,6 +453,9 @@ export function matchNodes(
     matchedBeforeIds: new Set<string>(),
     matchedAfterIds: new Set<string>(),
     beforeToAfterId: new Map<string, string>(),
+    ambiguousPairIds: new Set<string>(),
+    alignedParentIds: new Set<string>(),
+    slots: new Map<NodeRecord, Slot>(),
     ambiguousBeforeIds: new Set<string>(),
     ambiguousAfterIds: new Set<string>(),
   };
@@ -329,14 +464,23 @@ export function matchNodes(
   matchByUniqueMap(state, beforeIndex.migaKeys, afterIndex.migaKeys, 'explicit-key');
   matchByUniqueMap(state, beforeIndex.domIds, afterIndex.domIds, 'unique-id');
   matchByUniqueMap(state, beforeIndex.nodeRefs, afterIndex.nodeRefs, 'node-ref');
-  const beforeByTag = groupByKey(beforeNodes, (node) => node.tag, state.matchedBeforeIds);
-  const afterByTag = groupByKey(afterNodes, (node) => node.tag, state.matchedAfterIds);
+  matchChildrenInOrder(state, beforeNodes, afterNodes);
+  collectSlots(state.slots, beforeNodes, (id) => state.beforeToAfterId.get(id));
+  collectSlots(state.slots, afterNodes, (id) => (state.matchedAfterIds.has(id) ? id : undefined));
+  const beforeByTag = groupByKey(beforeNodes, (node) =>
+    state.matchedBeforeIds.has(node.id) ? undefined : node.tag,
+  );
+  const afterByTag = groupByKey(afterNodes, (node) =>
+    state.matchedAfterIds.has(node.id) ? undefined : node.tag,
+  );
   for (const [tag, beforeGroup] of beforeByTag) {
     const afterGroup = afterByTag.get(tag);
     if (afterGroup !== undefined && afterGroup.length > 0) {
       resolveTagGroup(state, beforeGroup, afterGroup);
     }
   }
+  // Parents the heuristic just paired pass sibling order down to their children.
+  matchChildrenInOrder(state, beforeNodes, afterNodes);
   return {
     matched: state.matched,
     unmatchedBefore: beforeNodes.filter((node) => !state.matchedBeforeIds.has(node.id)),

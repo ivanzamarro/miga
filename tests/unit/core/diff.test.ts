@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compareSnapshots } from '@/core/diff';
 import { computeStructuralSignature } from '@/core/identity';
+import type { NodeRecord, Snapshot, TruncationReason } from '@/core/types';
 import { SCHEMA_VERSION } from '@/core/types';
 import {
   createNode,
@@ -31,6 +32,7 @@ describe('compareSnapshots', () => {
       resized: 0,
       styleChanged: 0,
       derivedShifts: 0,
+      derivedStyles: 0,
       total: 0,
     });
   });
@@ -367,6 +369,7 @@ describe('compareSnapshots', () => {
       resized: 1,
       styleChanged: 1,
       derivedShifts: 2,
+      derivedStyles: 0,
       total: 4,
     });
   });
@@ -449,5 +452,438 @@ describe('compareSnapshots', () => {
     expect(leafMove?.derivedFromAncestorId).toBeNull();
     expect(diff.summary.moved).toBe(2);
     expect(diff.summary.derivedShifts).toBe(0);
+  });
+});
+
+function rows(from: number, to: number): string[] {
+  return Array.from({ length: to - from }, (_, index) => `r${from + index}`);
+}
+
+function listSnapshot(side: string, keys: readonly string[], reason: TruncationReason): Snapshot {
+  const nodes = [
+    createNode({ id: `${side}-main`, tag: 'main', migaKey: 'list' }),
+    ...keys.map((key, index) =>
+      createNode({
+        id: `${side}-${key}`,
+        tag: 'p',
+        parentId: `${side}-main`,
+        siblingIndex: index,
+        migaKey: key,
+        docRect: createRect({ y: index * 20, height: 20 }),
+      }),
+    ),
+  ];
+  return createSnapshot(nodes, {
+    truncation: createTruncation(nodes.length, {
+      truncated: reason !== 'none',
+      reason,
+      maxNodes: nodes.length,
+    }),
+  });
+}
+
+function idsOf(diff: ReturnType<typeof compareSnapshots>, kind: 'added' | 'removed'): string[] {
+  return diff.changes
+    .filter((change) => change.kind === kind)
+    .map((change) => (change.before ?? change.after)?.id ?? '');
+}
+
+describe('compareSnapshots on truncated snapshots', () => {
+  it.each<TruncationReason>(['max-nodes', 'max-time'])(
+    'omits before nodes pushed past an after capture cut by %s',
+    (reason) => {
+      const before = listSnapshot('b', rows(0, 9), 'none');
+      const after = listSnapshot('a', ['n0', 'n1', ...rows(0, 7)], reason);
+
+      const diff = compareSnapshots(before, after);
+
+      expect(idsOf(diff, 'removed')).toEqual([]);
+      expect(idsOf(diff, 'added')).toEqual(['a-n0', 'a-n1']);
+    },
+  );
+
+  it.each<TruncationReason>(['max-nodes', 'max-time'])(
+    'omits after nodes that were past a before capture cut by %s',
+    (reason) => {
+      const before = listSnapshot('b', rows(0, 9), reason);
+      const after = listSnapshot('a', rows(2, 15), 'none');
+
+      const diff = compareSnapshots(before, after);
+
+      expect(idsOf(diff, 'added')).toEqual([]);
+      expect(idsOf(diff, 'removed')).toEqual(['b-r0', 'b-r1']);
+    },
+  );
+
+  it('still reports a node deleted inside the range both truncated captures covered', () => {
+    const before = listSnapshot('b', rows(0, 9), 'max-nodes');
+    const after = listSnapshot('a', ['r0', 'r1', 'r2', ...rows(4, 10)], 'max-nodes');
+
+    const diff = compareSnapshots(before, after);
+
+    expect(idsOf(diff, 'removed')).toEqual(['b-r3']);
+    expect(idsOf(diff, 'added')).toEqual([]);
+    expect(diff.summary.removed).toBe(1);
+  });
+
+  it('does not treat a row moved above the cut as proof that later rows were covered', () => {
+    const before = listSnapshot('b', rows(0, 9), 'none');
+    const after = listSnapshot('a', ['n0', 'n1', 'r8', ...rows(0, 6)], 'max-nodes');
+
+    const diff = compareSnapshots(before, after);
+
+    expect(idsOf(diff, 'removed')).toEqual([]);
+    expect(idsOf(diff, 'added')).toEqual(['a-n0', 'a-n1']);
+  });
+
+  it('flags rows before a cut row that may have moved up from the bottom as ambiguous', () => {
+    const before = listSnapshot('b', rows(0, 10), 'none');
+    const after = listSnapshot('a', ['r0', 'r1', 'r9'], 'max-nodes');
+
+    const diff = compareSnapshots(before, after);
+
+    const removed = diff.changes.filter((change) => change.kind === 'removed');
+    expect(removed.map((change) => change.before?.id)).toEqual(rows(2, 9).map((row) => `b-${row}`));
+    expect(removed.every((change) => change.ambiguous)).toBe(true);
+  });
+
+  it('reports a row deleted just above the last captured row, flagged ambiguous', () => {
+    const before = listSnapshot('b', rows(0, 10), 'none');
+    const after = listSnapshot('a', ['r0', 'r1', 'r2', 'r4'], 'max-nodes');
+
+    const diff = compareSnapshots(before, after);
+
+    expect(diff.changes.filter((change) => change.kind === 'removed')).toMatchObject([
+      { before: { id: 'b-r3' }, ambiguous: true },
+    ]);
+  });
+
+  it('reports a row added just above the last row a truncated before capture holds, flagged ambiguous', () => {
+    const before = listSnapshot('b', rows(0, 5), 'max-nodes');
+    const after = listSnapshot('a', [...rows(0, 4), 'n0', 'r4', 'r5'], 'none');
+
+    const diff = compareSnapshots(before, after);
+
+    expect(diff.changes.filter((change) => change.kind === 'added')).toMatchObject([
+      { after: { id: 'a-n0' }, ambiguous: true },
+    ]);
+  });
+
+  it('keeps reporting the last node removed under max-depth, which trims depth, not document order', () => {
+    const before = listSnapshot('b', rows(0, 5), 'max-depth');
+    const after = listSnapshot('a', rows(0, 4), 'max-depth');
+
+    const diff = compareSnapshots(before, after);
+
+    expect(idsOf(diff, 'removed')).toEqual(['b-r4']);
+  });
+});
+
+const CARD_CHILD_TAGS = ['h3', 'p', 'span', 'button', 'div'] as const;
+
+function cardKeys(count: number): number[] {
+  return Array.from({ length: count }, (_, index) => index);
+}
+
+// A remounted tree: every element is new, so only #root matches by id and the rest needs structure.
+function cardTree(
+  side: string,
+  keys: readonly number[],
+  heightOf: (key: number) => number = () => 120,
+): NodeRecord[] {
+  const root = createNode({
+    id: `${side}-root`,
+    tag: 'main',
+    domId: 'root',
+    docRect: createRect({ height: keys.reduce((sum, key) => sum + heightOf(key), 0) }),
+  });
+  let top = 0;
+  const cardSignature = computeStructuralSignature({
+    tag: 'section',
+    ancestorTags: ['main'],
+    role: null,
+    classes: ['card'],
+  });
+  return keys.reduce<NodeRecord[]>(
+    (nodes, key) => {
+      const y = top;
+      top += heightOf(key);
+      const card = createNode({
+        id: `${side}-card${key}`,
+        tag: 'section',
+        parentId: root.id,
+        classes: ['card'],
+        docRect: createRect({ y, height: heightOf(key) }),
+        structuralSignature: cardSignature,
+      });
+      const children = CARD_CHILD_TAGS.map((tag, slot) =>
+        createNode({
+          id: `${card.id}-${tag}`,
+          tag,
+          parentId: card.id,
+          classes: [`c-${tag}`],
+          docRect: createRect({ y: y + slot * 24, height: 24 }),
+          structuralSignature: computeStructuralSignature({
+            tag,
+            ancestorTags: ['main', 'section'],
+            role: null,
+            classes: [`c-${tag}`],
+          }),
+        }),
+      );
+      nodes.push(card, ...children);
+      return nodes;
+    },
+    [root],
+  );
+}
+
+function editNode(
+  nodes: readonly NodeRecord[],
+  id: string,
+  edit: (node: NodeRecord) => NodeRecord,
+): NodeRecord[] {
+  return nodes.map((node) => (node.id === id ? edit(node) : node));
+}
+
+describe('compareSnapshots on remounted trees', () => {
+  it.each([1000, 5000])(
+    'reports no changes for an identical remounted tree of about %i nodes',
+    (size) => {
+      const keys = cardKeys(Math.floor(size / 6));
+      const before = createSnapshot(cardTree('b', keys));
+      const after = createSnapshot(cardTree('a', keys));
+
+      const diff = compareSnapshots(before, after);
+
+      expect(diff.changes).toEqual([]);
+    },
+  );
+
+  it('reports one style edit inside a large remounted tree as that edit, with heuristic confidence', () => {
+    const keys = cardKeys(166);
+    const before = createSnapshot(cardTree('b', keys));
+    const after = createSnapshot(
+      editNode(cardTree('a', keys), 'a-card80-button', (node) => ({
+        ...node,
+        styles: createStyles({ color: 'rgb(255, 0, 0)' }),
+      })),
+    );
+
+    const diff = compareSnapshots(before, after);
+
+    expect(diff.summary).toMatchObject({ styleChanged: 1, total: 1 });
+    expect(diff.changes[0]).toMatchObject({
+      kind: 'style-changed',
+      confidence: 'heuristic',
+      selector: 'button#a-card80-button',
+    });
+  });
+
+  it('matches a card whose classes changed inside a large remounted tree', () => {
+    const keys = cardKeys(166);
+    const before = createSnapshot(cardTree('b', keys));
+    const after = createSnapshot(
+      editNode(cardTree('a', keys), 'a-card80', (node) => ({
+        ...node,
+        classes: ['card', 'active'],
+        structuralSignature: 'path=main>section|role=-|classes=active.card',
+        styles: createStyles({ backgroundColor: 'rgb(0, 0, 255)' }),
+      })),
+    );
+
+    const diff = compareSnapshots(before, after);
+
+    expect(diff.summary).toMatchObject({ added: 0, removed: 0, styleChanged: 1, total: 1 });
+  });
+
+  it('reports one card removed from a large remounted list as one ambiguous removal', () => {
+    const keys = cardKeys(166);
+    const before = createSnapshot(cardTree('b', keys));
+    const after = createSnapshot(
+      cardTree(
+        'a',
+        keys.filter((key) => key !== 80),
+      ),
+    );
+
+    const diff = compareSnapshots(before, after);
+
+    expect(diff.summary).toMatchObject({ added: 0, removed: 1 + CARD_CHILD_TAGS.length, moved: 0 });
+    const removedCard = diff.changes.find(
+      (change) => change.kind === 'removed' && change.tag === 'section',
+    );
+    expect(removedCard?.ambiguous).toBe(true);
+  });
+
+  it('flags the children of an ambiguous removed card as ambiguous too', () => {
+    const keys = cardKeys(166);
+    const before = createSnapshot(cardTree('b', keys));
+    const after = createSnapshot(
+      cardTree(
+        'a',
+        keys.filter((key) => key !== 80),
+      ),
+    );
+
+    const diff = compareSnapshots(before, after);
+
+    const removed = diff.changes.filter((change) => change.kind === 'removed');
+    expect(removed.map((change) => [change.tag, change.ambiguous])).toEqual([
+      ['section', true],
+      ...CARD_CHILD_TAGS.map((tag) => [tag, true]),
+    ]);
+  });
+
+  it('keeps the cards after a removed one aligned when its neighbour has the same height', () => {
+    const keys = cardKeys(200);
+    const heightOf = (key: number): number => 50 + ((key === 21 ? 20 : key) % 7) * 10;
+    const before = createSnapshot(cardTree('b', keys, heightOf));
+    const after = createSnapshot(
+      cardTree(
+        'a',
+        keys.filter((key) => key !== 20),
+        heightOf,
+      ),
+    );
+
+    const diff = compareSnapshots(before, after);
+
+    // Cards 22-199 move up by the removed height; card 21 takes the removed slot unchanged.
+    expect(diff.summary).toMatchObject({
+      added: 0,
+      removed: 1 + CARD_CHILD_TAGS.length,
+      moved: 178,
+      resized: 1,
+    });
+    const misaligned = diff.changes.filter(
+      (change) =>
+        change.kind === 'moved' && change.before?.id.slice(2) !== change.after?.id.slice(2),
+    );
+    expect(misaligned).toEqual([]);
+  });
+
+  it('pairs a few alike remounted rows in order when one is removed', () => {
+    const keys = cardKeys(20);
+    const before = createSnapshot(cardTree('b', keys, () => 24));
+    const after = createSnapshot(
+      cardTree(
+        'a',
+        keys.filter((key) => key !== 5),
+        () => 24,
+      ),
+    );
+
+    const diff = compareSnapshots(before, after);
+
+    expect(diff.summary).toMatchObject({
+      added: 0,
+      removed: 1 + CARD_CHILD_TAGS.length,
+      moved: 0,
+    });
+  });
+
+  it.each([
+    ['leaves', [0, 1, 2, 3], [0, 1, 3]],
+    ['fills', [0, 1, 3], [0, 1, 2, 3]],
+  ])(
+    'never reports a certain move when a remounted row %s a fixed slot',
+    (_, beforeKeys, afterKeys) => {
+      const slots = (side: string, keys: readonly number[]): NodeRecord[] => [
+        createNode({ id: `${side}-list`, tag: 'ul', domId: 'list' }),
+        ...keys.map((key) =>
+          createNode({
+            id: `${side}-r${key}`,
+            tag: 'li',
+            parentId: `${side}-list`,
+            docRect: createRect({ y: key * 20, height: 20 }),
+            structuralSignature: 'path=ul>li|role=-|classes=',
+          }),
+        ),
+      ];
+
+      const diff = compareSnapshots(
+        createSnapshot(slots('b', beforeKeys)),
+        createSnapshot(slots('a', afterKeys)),
+      );
+
+      expect(diff.changes.filter((change) => !change.ambiguous)).toEqual([]);
+    },
+  );
+
+  it('pins the removed card by size when remounted cards have different heights', () => {
+    const keys = cardKeys(200);
+    const heightOf = (key: number): number => 50 + (key % 7) * 10;
+    const before = createSnapshot(cardTree('b', keys, heightOf));
+    const after = createSnapshot(
+      cardTree(
+        'a',
+        keys.filter((key) => key !== 20),
+        heightOf,
+      ),
+    );
+
+    const diff = compareSnapshots(before, after);
+
+    expect(diff.summary).toMatchObject({
+      added: 0,
+      removed: 1 + CARD_CHILD_TAGS.length,
+      resized: 1,
+    });
+    expect(idsOf(diff, 'removed')).toContain('b-card20');
+  });
+
+  it('matches a remounted page under a layout whose other children stayed the same elements', () => {
+    const keys = cardKeys(166);
+    const layout = (side: string): NodeRecord[] => {
+      const [root, ...cards] = cardTree(side, keys);
+      return [
+        createNode({ id: `${side}-body`, tag: 'body', nodeRefId: 1 }),
+        createNode({ id: `${side}-nav`, tag: 'nav', parentId: `${side}-body`, nodeRefId: 2 }),
+        ...(root === undefined ? [] : [{ ...root, domId: null, parentId: `${side}-body` }]),
+        ...cards,
+      ];
+    };
+
+    const diff = compareSnapshots(createSnapshot(layout('b')), createSnapshot(layout('a')));
+
+    expect(diff.changes).toEqual([]);
+  });
+});
+
+describe('compareSnapshots on remounted lists with several alike rows inserted', () => {
+  it('reports a child removed from a paired row as certain, away from the ambiguous insertion', () => {
+    const list = (side: string, heights: readonly number[], iconRow: number): Snapshot => {
+      let y = 0;
+      const nodes = [createNode({ id: `${side}-ul`, tag: 'ul', migaKey: 'list' })];
+      heights.forEach((height, index) => {
+        nodes.push(
+          createNode({
+            id: `${side}-li${index}`,
+            tag: 'li',
+            parentId: `${side}-ul`,
+            siblingIndex: index,
+            docRect: createRect({ y, height }),
+          }),
+        );
+        if (index === iconRow) {
+          nodes.push(
+            createNode({ id: `${side}-icon`, tag: 'svg', parentId: `${side}-li${index}` }),
+          );
+        }
+        y += height;
+      });
+      return createSnapshot(nodes);
+    };
+    const row = (count: number, height: number): number[] =>
+      Array.from({ length: count }, () => height);
+    const before = list('b', row(30, 20), 10);
+    const after = list('a', [...row(6, 20), ...row(9, 50), ...row(25, 20)], -1);
+
+    const diff = compareSnapshots(before, after);
+
+    expect(diff.changes.filter((change) => change.kind === 'removed')).toMatchObject([
+      { before: { id: 'b-icon' }, ambiguous: false },
+    ]);
   });
 });

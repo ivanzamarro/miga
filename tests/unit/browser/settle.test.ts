@@ -18,7 +18,35 @@ interface FakeSchedulerHarness {
   emitMutations(records: readonly MutationRecordLike[]): void;
 }
 
-function createFakeScheduler(): FakeSchedulerHarness {
+interface FakeAnimation {
+  playState: AnimationPlayState;
+  readonly playbackRate: number;
+  readonly effect: {
+    readonly target: Element | null;
+    getComputedTiming(): { readonly endTime: unknown };
+  };
+}
+
+function createFakeAnimation(
+  overrides: {
+    playState?: AnimationPlayState;
+    playbackRate?: number;
+    endTime?: unknown;
+    target?: Element;
+  } = {},
+): FakeAnimation {
+  const endTime = overrides.endTime ?? 300;
+  return {
+    playState: overrides.playState ?? 'running',
+    playbackRate: overrides.playbackRate ?? 1,
+    effect: {
+      target: overrides.target ?? createFakeElement(),
+      getComputedTiming: () => ({ endTime }),
+    },
+  };
+}
+
+function createFakeScheduler(animations?: readonly FakeAnimation[]): FakeSchedulerHarness {
   let now = 0;
   let nextTimerId = 1;
   let nextRafId = 1;
@@ -55,6 +83,9 @@ function createFakeScheduler(): FakeSchedulerHarness {
         },
       };
     },
+    ...(animations === undefined
+      ? {}
+      : { getAnimations: () => animations as unknown as readonly Animation[] }),
   };
   return {
     scheduler,
@@ -243,6 +274,137 @@ describe('waitForSettle', () => {
       scheduler: harness.scheduler,
     });
     handle.cancel();
+    handle.cancel();
+    const result = await handle.promise;
+
+    expect(result).toBe('cancelled');
+    expect(harness.isObserverConnected()).toBe(false);
+    expect(harness.activeTimerCount()).toBe(0);
+    expect(harness.activeRafCount()).toBe(0);
+  });
+
+  it('waits for running finite animations after the quiet window and settles on the frame they finish', async () => {
+    const transition = createFakeAnimation();
+    const harness = createFakeScheduler([transition]);
+    const root = createFakeElement();
+    let resolved: string | null = null;
+
+    const handle = waitForSettle(root, {
+      quietMs: 100,
+      timeoutMs: 1500,
+      scheduler: harness.scheduler,
+    });
+    void handle.promise.then((result) => {
+      resolved = result;
+    });
+    harness.flushNextRaf();
+    harness.advanceBy(100);
+    harness.flushNextRaf();
+    await Promise.resolve();
+
+    expect(resolved).toBeNull();
+
+    transition.playState = 'finished';
+    harness.flushNextRaf();
+    const result = await handle.promise;
+
+    expect(result).toBe('settled');
+    expect(harness.isObserverConnected()).toBe(false);
+    expect(harness.activeTimerCount()).toBe(0);
+    expect(harness.activeRafCount()).toBe(0);
+  });
+
+  it('never waits for infinite, paused, frozen, finished, scroll-driven, or ignored animations', async () => {
+    const harness = createFakeScheduler([
+      createFakeAnimation({ endTime: Number.POSITIVE_INFINITY }),
+      createFakeAnimation({ playState: 'paused' }),
+      createFakeAnimation({ playbackRate: 0 }),
+      createFakeAnimation({ playState: 'finished' }),
+      createFakeAnimation({ endTime: { value: 100, unit: 'percent' } }),
+      createFakeAnimation({ target: createFakeElement(['[data-miga-overlay]']) }),
+      createFakeAnimation({ target: createFakeElement(['[data-miga-ignore]']) }),
+      createFakeAnimation({ target: createFakeElement(['.ticker']) }),
+    ]);
+    const root = createFakeElement();
+
+    const handle = waitForSettle(root, {
+      quietMs: 100,
+      timeoutMs: 1500,
+      ignore: ['.ticker'],
+      scheduler: harness.scheduler,
+    });
+    harness.flushNextRaf();
+    harness.advanceBy(100);
+    const result = await handle.promise;
+
+    expect(result).toBe('settled');
+    expect(harness.activeTimerCount()).toBe(0);
+    expect(harness.activeRafCount()).toBe(0);
+  });
+
+  it('restarts the quiet window when the DOM mutates while waiting for animations', async () => {
+    const transition = createFakeAnimation();
+    const harness = createFakeScheduler([transition]);
+    const root = createFakeElement();
+    let resolved: string | null = null;
+
+    const handle = waitForSettle(root, {
+      quietMs: 100,
+      timeoutMs: 1500,
+      scheduler: harness.scheduler,
+    });
+    void handle.promise.then((result) => {
+      resolved = result;
+    });
+    harness.flushNextRaf();
+    harness.advanceBy(100);
+    harness.emitMutations([{ target: createFakeElement() }]);
+    transition.playState = 'finished';
+    harness.flushNextRaf();
+    harness.advanceBy(99);
+    await Promise.resolve();
+
+    expect(resolved).toBeNull();
+    expect(harness.activeRafCount()).toBe(0);
+
+    harness.advanceBy(1);
+    const result = await handle.promise;
+
+    expect(result).toBe('settled');
+  });
+
+  it('resolves timeout at timeoutMs while a finite animation is still running and cleans up its frame', async () => {
+    const harness = createFakeScheduler([createFakeAnimation({ endTime: 5000 })]);
+    const root = createFakeElement();
+
+    const handle = waitForSettle(root, {
+      quietMs: 100,
+      timeoutMs: 400,
+      scheduler: harness.scheduler,
+    });
+    harness.flushNextRaf();
+    harness.advanceBy(100);
+    harness.flushNextRaf();
+    harness.advanceBy(300);
+    const result = await handle.promise;
+
+    expect(result).toBe('timeout');
+    expect(harness.isObserverConnected()).toBe(false);
+    expect(harness.activeTimerCount()).toBe(0);
+    expect(harness.activeRafCount()).toBe(0);
+  });
+
+  it('resolves cancelled while waiting for animations and cleans up its frame', async () => {
+    const harness = createFakeScheduler([createFakeAnimation()]);
+    const root = createFakeElement();
+
+    const handle = waitForSettle(root, {
+      quietMs: 100,
+      timeoutMs: 1500,
+      scheduler: harness.scheduler,
+    });
+    harness.flushNextRaf();
+    harness.advanceBy(100);
     handle.cancel();
     const result = await handle.promise;
 

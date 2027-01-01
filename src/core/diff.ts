@@ -1,6 +1,7 @@
 // Pure deterministic snapshot diffing with tolerance, viewport checks, and ancestor shift grouping.
 import type { MatchedPair } from './match';
 import { matchNodes } from './match';
+import { collectStyleChanges, type StyleChanges } from './style-changes';
 import type {
   Change,
   Diff,
@@ -9,12 +10,15 @@ import type {
   IncomparableReason,
   NodeRecord,
   Snapshot,
-  StyleDelta,
+  TruncationReason,
 } from './types';
-import { SCHEMA_VERSION, WHITELISTED_STYLE_PROPS } from './types';
+import { SCHEMA_VERSION } from './types';
 
 const DEFAULT_GEOMETRY_TOLERANCE_PX = 1;
 const DEFAULT_VIEWPORT_TOLERANCE_PX = 2;
+
+// Budgets that stop the capture walk mid-document keep only a document-order prefix.
+const PREFIX_CUTS: ReadonlySet<TruncationReason> = new Set(['max-nodes', 'max-time']);
 
 const EMPTY_SUMMARY: DiffSummary = {
   added: 0,
@@ -23,6 +27,7 @@ const EMPTY_SUMMARY: DiffSummary = {
   resized: 0,
   styleChanged: 0,
   derivedShifts: 0,
+  derivedStyles: 0,
   total: 0,
 };
 
@@ -40,6 +45,7 @@ interface AncestorContext {
   readonly pairByAfterId: ReadonlyMap<string, MatchedPair>;
   readonly moveByAfterId: ReadonlyMap<string, MoveRecord>;
   readonly tolerancePx: number;
+  readonly hasScrolled: boolean;
   readonly cache: Map<string, string | null>;
 }
 
@@ -48,16 +54,22 @@ function roundDelta(value: number): number {
   return Object.is(rounded, -0) ? 0 : rounded;
 }
 
-function collectStyleDeltas(before: NodeRecord, after: NodeRecord): StyleDelta[] {
-  const deltas: StyleDelta[] = [];
-  for (const property of WHITELISTED_STYLE_PROPS) {
-    const beforeValue = before.styles[property];
-    const afterValue = after.styles[property];
-    if (beforeValue !== afterValue) {
-      deltas.push({ property, before: beforeValue, after: afterValue });
-    }
+// An animation without end on both sides says nothing about the part of the rectangle it drives.
+function isComparable(
+  { before, after }: MatchedPair,
+  part: 'position' | 'size',
+  hasScrolled: boolean,
+): boolean {
+  const kinds = [before.animated, after.animated];
+  // Scroll finishes an animation, which then drives nothing: one side is enough to know.
+  if (
+    hasScrolled &&
+    (kinds.includes('scroll-size') || (part === 'position' && kinds.includes('scroll')))
+  ) {
+    return false;
   }
-  return deltas;
+  const isAnimated = !kinds.includes(undefined);
+  return !(isAnimated && (kinds.includes('size') || kinds.includes(part)));
 }
 
 function collectAncestorIds(
@@ -131,6 +143,41 @@ function findMatchingMovedAncestor(
   return null;
 }
 
+// Unmatched nodes past the last node the other capture matched may lie past its cut: unknown, so
+// true (left out). That node may itself have moved up and pushed the run just before it out, so that
+// run maps to false: still reported, but ambiguous.
+function readCoverage(
+  own: readonly NodeRecord[],
+  other: Snapshot,
+  matched: readonly MatchedPair[],
+  ownSide: 'before' | 'after',
+  otherSide: 'before' | 'after',
+): ReadonlyMap<NodeRecord, boolean> {
+  if (!PREFIX_CUTS.has(other.truncation.reason)) {
+    return new Map();
+  }
+  const otherIndex = new Map(other.nodes.map((node, index) => [node, index]));
+  const positionOf = new Map(
+    matched.map((pair) => [pair[ownSide], otherIndex.get(pair[otherSide]) ?? -1]),
+  );
+  let frontier = -1;
+  let previous = -1;
+  let cut = -1;
+  let last = -1;
+  own.forEach((node, index) => {
+    const position = positionOf.get(node);
+    if (position !== undefined) {
+      if (position > frontier) {
+        frontier = position;
+        cut = previous;
+        last = index;
+      }
+      previous = index;
+    }
+  });
+  return new Map(own.slice(cut + 1).map((node, offset) => [node, cut + 1 + offset > last]));
+}
+
 function summarizeChanges(changes: readonly Change[]): DiffSummary {
   let added = 0;
   let removed = 0;
@@ -138,6 +185,7 @@ function summarizeChanges(changes: readonly Change[]): DiffSummary {
   let resized = 0;
   let styleChanged = 0;
   let derivedShifts = 0;
+  let derivedStyles = 0;
   for (const change of changes) {
     switch (change.kind) {
       case 'added':
@@ -157,7 +205,11 @@ function summarizeChanges(changes: readonly Change[]): DiffSummary {
         resized += 1;
         break;
       case 'style-changed':
-        styleChanged += 1;
+        if (change.derivedFromAncestorId !== null) {
+          derivedStyles += 1;
+        } else {
+          styleChanged += 1;
+        }
         break;
     }
   }
@@ -168,6 +220,7 @@ function summarizeChanges(changes: readonly Change[]): DiffSummary {
     resized,
     styleChanged,
     derivedShifts,
+    derivedStyles,
     total: added + removed + moved + resized + styleChanged,
   };
 }
@@ -175,9 +228,13 @@ function summarizeChanges(changes: readonly Change[]): DiffSummary {
 function buildMoveMap(
   matched: readonly MatchedPair[],
   tolerancePx: number,
+  hasScrolled: boolean,
 ): Map<string, MoveRecord> {
   const moveByAfterId = new Map<string, MoveRecord>();
   for (const pair of matched) {
+    if (!isComparable(pair, 'position', hasScrolled)) {
+      continue;
+    }
     const rawDx = pair.after.docRect.x - pair.before.docRect.x;
     const rawDy = pair.after.docRect.y - pair.before.docRect.y;
     if (Math.abs(rawDx) > tolerancePx || Math.abs(rawDy) > tolerancePx) {
@@ -220,12 +277,15 @@ function appendMatchedChanges(
         dh: 0,
         styleDeltas: [],
         derivedFromAncestorId: resolveDerivedAncestorId(pair, context, new Set<string>()),
-        ambiguous: false,
+        ambiguous: pair.ambiguous,
       });
     }
     const rawDw = pair.after.docRect.width - pair.before.docRect.width;
     const rawDh = pair.after.docRect.height - pair.before.docRect.height;
-    if (Math.abs(rawDw) > context.tolerancePx || Math.abs(rawDh) > context.tolerancePx) {
+    if (
+      (Math.abs(rawDw) > context.tolerancePx || Math.abs(rawDh) > context.tolerancePx) &&
+      isComparable(pair, 'size', context.hasScrolled)
+    ) {
       const dw = roundDelta(rawDw);
       const dh = roundDelta(rawDh);
       if (dw !== 0 || dh !== 0) {
@@ -243,15 +303,23 @@ function appendMatchedChanges(
           dh,
           styleDeltas: [],
           derivedFromAncestorId: null,
-          ambiguous: false,
+          ambiguous: pair.ambiguous,
         });
       }
     }
   }
-  const styleDeltas = collectStyleDeltas(pair.before, pair.after);
-  if (styleDeltas.length > 0) {
+}
+
+function appendStyleChanges(changes: Change[], pair: MatchedPair, styles: StyleChanges): void {
+  for (const [styleDeltas, originId] of [
+    [styles.own, null],
+    [styles.inherited, styles.originId],
+  ] as const) {
+    if (styleDeltas.length === 0) {
+      continue;
+    }
     changes.push({
-      id: `style-changed:${pair.before.id}->${pair.after.id}`,
+      id: `style-changed:${pair.before.id}->${pair.after.id}${originId === null ? '' : ':inherited'}`,
       kind: 'style-changed',
       selector: pair.after.selector,
       tag: pair.after.tag,
@@ -263,8 +331,44 @@ function appendMatchedChanges(
       dw: 0,
       dh: 0,
       styleDeltas,
+      derivedFromAncestorId: originId,
+      ambiguous: pair.ambiguous,
+    });
+  }
+}
+
+function appendUnmatchedChanges(
+  changes: Change[],
+  kind: 'added' | 'removed',
+  nodes: readonly NodeRecord[],
+  coverage: ReadonlyMap<NodeRecord, boolean>,
+  ambiguousIds: ReadonlySet<string>,
+): void {
+  const ambiguous = new Set(ambiguousIds);
+  for (const node of nodes) {
+    const pastCut = coverage.get(node);
+    if (pastCut) {
+      continue;
+    }
+    // Parents come first: a node inside an ambiguous addition or removal is just as uncertain.
+    if (pastCut === false || ambiguous.has(node.parentId ?? '')) {
+      ambiguous.add(node.id);
+    }
+    changes.push({
+      id: `${kind}:${node.id}`,
+      kind,
+      selector: node.selector,
+      tag: node.tag,
+      confidence: 'none',
+      before: kind === 'removed' ? node : null,
+      after: kind === 'added' ? node : null,
+      dx: 0,
+      dy: 0,
+      dw: 0,
+      dh: 0,
+      styleDeltas: [],
       derivedFromAncestorId: null,
-      ambiguous: false,
+      ambiguous: ambiguous.has(node.id),
     });
   }
 }
@@ -296,8 +400,11 @@ export function compareSnapshots(before: Snapshot, after: Snapshot, options?: Di
   const beforeById = new Map(before.nodes.map((node) => [node.id, node]));
   const afterById = new Map(after.nodes.map((node) => [node.id, node]));
   const pairByAfterId = new Map(matchResult.matched.map((pair) => [pair.after.id, pair]));
+  const hasScrolled =
+    before.viewport.scrollX !== after.viewport.scrollX ||
+    before.viewport.scrollY !== after.viewport.scrollY;
   const moveByAfterId = comparable
-    ? buildMoveMap(matchResult.matched, geometryTolerancePx)
+    ? buildMoveMap(matchResult.matched, geometryTolerancePx, hasScrolled)
     : new Map<string, MoveRecord>();
   const ancestorContext: AncestorContext = {
     beforeById,
@@ -305,47 +412,34 @@ export function compareSnapshots(before: Snapshot, after: Snapshot, options?: Di
     pairByAfterId,
     moveByAfterId,
     tolerancePx: geometryTolerancePx,
+    hasScrolled,
     cache: new Map<string, string | null>(),
   };
   const changes: Change[] = [];
-  for (const node of matchResult.unmatchedBefore) {
-    changes.push({
-      id: `removed:${node.id}`,
-      kind: 'removed',
-      selector: node.selector,
-      tag: node.tag,
-      confidence: 'none',
-      before: node,
-      after: null,
-      dx: 0,
-      dy: 0,
-      dw: 0,
-      dh: 0,
-      styleDeltas: [],
-      derivedFromAncestorId: null,
-      ambiguous: matchResult.ambiguousBeforeIds.has(node.id),
-    });
-  }
-  for (const node of matchResult.unmatchedAfter) {
-    changes.push({
-      id: `added:${node.id}`,
-      kind: 'added',
-      selector: node.selector,
-      tag: node.tag,
-      confidence: 'none',
-      before: null,
-      after: node,
-      dx: 0,
-      dy: 0,
-      dw: 0,
-      dh: 0,
-      styleDeltas: [],
-      derivedFromAncestorId: null,
-      ambiguous: matchResult.ambiguousAfterIds.has(node.id),
-    });
-  }
+  appendUnmatchedChanges(
+    changes,
+    'removed',
+    matchResult.unmatchedBefore,
+    readCoverage(before.nodes, after, matchResult.matched, 'before', 'after'),
+    matchResult.ambiguousBeforeIds,
+  );
+  appendUnmatchedChanges(
+    changes,
+    'added',
+    matchResult.unmatchedAfter,
+    readCoverage(after.nodes, before, matchResult.matched, 'after', 'before'),
+    matchResult.ambiguousAfterIds,
+  );
+  const styleChanges = collectStyleChanges(after, pairByAfterId, {
+    tolerancePx: geometryTolerancePx,
+    hasScrolled,
+  });
   for (const pair of matchResult.matched) {
+    const styles = styleChanges.get(pair.after.id);
     appendMatchedChanges(changes, pair, ancestorContext, comparable);
+    if (styles !== undefined) {
+      appendStyleChanges(changes, pair, styles);
+    }
   }
   return {
     schemaVersion: SCHEMA_VERSION,

@@ -497,15 +497,15 @@ function restoreDrawerFocus(
 }
 
 function resolveNextGroupIndex(
-  groups: readonly ElementDiffGroup[],
+  rows: readonly GroupRow[],
   currentId: string | null,
   direction: 1 | -1,
 ): number {
-  const index = groups.findIndex((item) => item.id === currentId);
+  const index = rows.findIndex((item) => item.group.id === currentId);
   if (index === -1) {
-    return direction === 1 ? 0 : groups.length - 1;
+    return direction === 1 ? 0 : rows.length - 1;
   }
-  return (index + direction + groups.length) % groups.length;
+  return (index + direction + rows.length) % rows.length;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -839,20 +839,22 @@ function attachDetailSplitter(
   };
 }
 
-function createGroupRowElement(
+interface GroupRow {
+  readonly group: ElementDiffGroup;
+  readonly wrap: HTMLDivElement;
+  readonly row: HTMLButtonElement;
+  readonly flagBtn: HTMLButtonElement;
+}
+
+// Built once per group and diff; later updates only repaint the state that changed.
+function createGroupRow(
   doc: Document,
   group: ElementDiffGroup,
-  selected: boolean,
-  flagged: boolean,
   callbacks: PanelCallbacks,
-): HTMLDivElement {
-  const wrap = createEl(
-    doc,
-    'div',
-    selected ? 'miga-row-wrap miga-row-wrap-selected' : 'miga-row-wrap',
-  );
+): GroupRow {
+  const wrap = createEl(doc, 'div', 'miga-row-wrap');
   const row = createBtn(doc, 'miga-row');
-  setAttrs(row, { role: 'option', 'aria-selected': String(selected) });
+  setAttrs(row, { role: 'option' });
   row.dataset.groupId = group.id;
   const sym = createEl(
     doc,
@@ -875,19 +877,33 @@ function createGroupRowElement(
   row.addEventListener('mouseenter', () => callbacks.onHoverGroup(group.id));
   row.addEventListener('mouseleave', () => callbacks.onHoverGroup(null));
 
-  const flagBtn = createBtn(doc, 'miga-btn miga-flag-btn', flagged ? 'Flagged' : 'Flag');
+  const flagBtn = createBtn(doc, 'miga-btn miga-flag-btn');
   flagBtn.dataset.groupId = group.id;
-  setAttrs(flagBtn, {
-    'aria-pressed': String(flagged),
-    'aria-label': `${flagged ? 'Unflag' : 'Flag'} ${group.label}`,
-  });
   flagBtn.addEventListener('click', (event) => {
     event.stopPropagation();
     callbacks.onToggleFlag(group.id);
   });
 
   wrap.append(row, flagBtn);
-  return wrap;
+  return { group, wrap, row, flagBtn };
+}
+
+// Writes only on change: rewriting 1000 unchanged rows would dirty style and layout for all.
+function paintGroupRow({ group, wrap, row, flagBtn }: GroupRow, state: PanelViewState): void {
+  const selected = group.id === state.selectedGroupId;
+  const flagged = state.flaggedGroupIds.has(group.id);
+  if (row.getAttribute('aria-selected') !== String(selected)) {
+    wrap.classList.toggle('miga-row-wrap-selected', selected);
+    row.setAttribute('aria-selected', String(selected));
+  }
+  const flagText = flagged ? 'Flagged' : 'Flag';
+  if (flagBtn.textContent !== flagText) {
+    flagBtn.textContent = flagText;
+    setAttrs(flagBtn, {
+      'aria-pressed': String(flagged),
+      'aria-label': `${flagged ? 'Unflag' : 'Flag'} ${group.label}`,
+    });
+  }
 }
 
 export function createInspectorPanel(doc: Document, callbacks: PanelCallbacks): InspectorPanel {
@@ -999,7 +1015,11 @@ export function createInspectorPanel(doc: Document, callbacks: PanelCallbacks): 
   let scale = 1;
   let techOpen = false;
   let lastState: PanelViewState | null = null;
-  let visibleOptions: ElementDiffGroup[] = [];
+  // One row per group object, built on first open and dropped with its diff.
+  const rows = new WeakMap<ElementDiffGroup, GroupRow>();
+  let visibleRows: GroupRow[] = [];
+  let rowsGrouped: GroupedDiff | null = null;
+  let listKey = '';
   let currentSelectedGroupId: string | null = null;
   let currentFlaggedCount = 0;
   const expandedClusters = new Set<string>();
@@ -1093,12 +1113,14 @@ export function createInspectorPanel(doc: Document, callbacks: PanelCallbacks): 
     }
   };
 
-  const renderShiftCluster = (
-    cluster: UniformShiftCluster,
-    selectedGroupId: string | null,
-    flaggedGroupIds: ReadonlySet<string>,
-    optionsCollector: ElementDiffGroup[],
-  ): HTMLDivElement => {
+  const getRow = (group: ElementDiffGroup): HTMLDivElement => {
+    const row = rows.get(group) ?? createGroupRow(doc, group, callbacks);
+    rows.set(group, row);
+    visibleRows.push(row);
+    return row.wrap;
+  };
+
+  const renderShiftCluster = (cluster: UniformShiftCluster): HTMLDivElement => {
     const expanded = expandedClusters.has(cluster.id);
     const wrap = createEl(doc, 'div', 'miga-shift-group');
     const toggle = createBtn(doc, 'miga-shift-toggle', `${expanded ? '▾' : '▸'} ${cluster.label}`);
@@ -1121,57 +1143,46 @@ export function createInspectorPanel(doc: Document, callbacks: PanelCallbacks): 
     if (expanded) {
       const itemsWrap = createEl(doc, 'div', 'miga-shift-items');
       for (const item of cluster.items) {
-        optionsCollector.push(item);
-        itemsWrap.append(
-          createGroupRowElement(
-            doc,
-            item,
-            item.id === selectedGroupId,
-            flaggedGroupIds.has(item.id),
-            callbacks,
-          ),
-        );
+        itemsWrap.append(getRow(item));
       }
       wrap.append(itemsWrap);
     }
     return wrap;
   };
 
-  const updateList = (state: PanelViewState): void => {
-    listEl.replaceChildren();
+  const fillList = (state: PanelViewState): void => {
     const comparable = state.diff?.comparable ?? true;
-    const grouped = state.grouped;
     const primary =
-      grouped !== null
-        ? grouped.primary.filter((g) => groupMatchesFilter(g, state.activeKinds, comparable))
-        : [];
-    const shifts = grouped !== null && state.activeKinds.has('moved') ? grouped.uniformShifts : [];
-    const optionsCollector: ElementDiffGroup[] = [];
-
+      state.grouped?.primary.filter((g) => groupMatchesFilter(g, state.activeKinds, comparable)) ??
+      [];
+    const shifts = (state.activeKinds.has('moved') && state.grouped?.uniformShifts) || [];
     if (primary.length === 0 && shifts.length === 0) {
-      visibleOptions = [];
       listEl.append(createEl(doc, 'div', 'miga-empty', 'No changes match active filters.'));
-      return;
     }
-
     for (const group of primary) {
-      optionsCollector.push(group);
-      listEl.append(
-        createGroupRowElement(
-          doc,
-          group,
-          group.id === state.selectedGroupId,
-          state.flaggedGroupIds.has(group.id),
-          callbacks,
-        ),
-      );
+      listEl.append(getRow(group));
     }
     for (const cluster of shifts) {
-      listEl.append(
-        renderShiftCluster(cluster, state.selectedGroupId, state.flaggedGroupIds, optionsCollector),
-      );
+      listEl.append(renderShiftCluster(cluster));
     }
-    visibleOptions = optionsCollector;
+  };
+
+  // The list holds rows only while open; reopening or refiltering reuses them from `rows`.
+  // `grouped` is derived from `diff`, so its identity also covers `diff.comparable`.
+  const updateList = (state: PanelViewState): void => {
+    const key = `${state.open}${[...state.activeKinds]}${[...expandedClusters]}`;
+    if (key !== listKey || state.grouped !== rowsGrouped) {
+      listKey = key;
+      rowsGrouped = state.grouped;
+      listEl.replaceChildren();
+      visibleRows = [];
+      if (state.open) {
+        fillList(state);
+      }
+    }
+    for (const row of visibleRows) {
+      paintGroupRow(row, state);
+    }
   };
 
   const updatePillAndHeader = (state: PanelViewState): void => {
@@ -1208,7 +1219,7 @@ export function createInspectorPanel(doc: Document, callbacks: PanelCallbacks): 
       inspectBtn.focus();
       return;
     }
-    if (visibleOptions.length === 0) {
+    if (visibleRows.length === 0) {
       return;
     }
     const direction = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : null;
@@ -1216,14 +1227,12 @@ export function createInspectorPanel(doc: Document, callbacks: PanelCallbacks): 
       return;
     }
     event.preventDefault();
-    const nextIndex = resolveNextGroupIndex(visibleOptions, currentSelectedGroupId, direction);
-    const next = visibleOptions[nextIndex];
+    const next = visibleRows[resolveNextGroupIndex(visibleRows, currentSelectedGroupId, direction)];
     if (next === undefined) {
       return;
     }
-    callbacks.onSelectGroup(next.id);
-    const rows = listEl.querySelectorAll<HTMLButtonElement>('.miga-row[role="option"]');
-    rows[nextIndex]?.focus();
+    callbacks.onSelectGroup(next.group.id);
+    next.row.focus();
   };
 
   scaleDownBtn.addEventListener('click', () => updateScale(scale - SCALE_STEP));
@@ -1303,12 +1312,7 @@ export function createInspectorPanel(doc: Document, callbacks: PanelCallbacks): 
   };
 
   const focusDrawer = (): void => {
-    const firstOption = listEl.querySelector<HTMLButtonElement>('.miga-row[role="option"]');
-    if (firstOption !== null) {
-      firstOption.focus();
-      return;
-    }
-    closeBtn.focus();
+    (visibleRows[0]?.row ?? closeBtn).focus();
   };
 
   const dispose = (): void => {

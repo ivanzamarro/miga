@@ -12,6 +12,25 @@ export type IncomparableReason = 'full-reload' | 'viewport-changed';
 
 export type TruncationReason = 'none' | 'max-nodes' | 'max-depth' | 'max-time';
 
+/** Styles that children take from their parent. */
+export const INHERITED_STYLES: ReadonlySet<string> = new Set([
+  'color',
+  'fontSize',
+  'fontFamily',
+  'fontWeight',
+  'fontStyle',
+  'lineHeight',
+  'letterSpacing',
+  'textAlign',
+  'textTransform',
+  'textShadow',
+  'listStyleType',
+  'fill',
+  'stroke',
+  'cursor',
+  'pointerEvents',
+]);
+
 export const WHITELISTED_STYLE_PROPS = [
   'paddingTop',
   'paddingRight',
@@ -25,11 +44,59 @@ export const WHITELISTED_STYLE_PROPS = [
   'backgroundColor',
   'fontSize',
   'borderRadius',
+  'fontFamily',
+  'fontWeight',
+  'fontStyle',
+  'lineHeight',
+  'letterSpacing',
+  'textAlign',
+  'textTransform',
+  'textDecorationLine',
+  'textOverflow',
+  'textShadow',
+  'listStyleType',
+  'opacity',
+  'border',
+  'outline',
+  'boxShadow',
+  'backgroundImage',
+  'backgroundSize',
+  'backgroundPosition',
+  'filter',
+  'backdropFilter',
+  'mixBlendMode',
+  'transform',
+  'clipPath',
+  'maskImage',
+  'objectFit',
+  'fill',
+  'stroke',
+  'position',
+  'zIndex',
+  'overflow',
+  'cursor',
+  'pointerEvents',
 ] as const;
 
 export type WhitelistedStyleProp = (typeof WHITELISTED_STYLE_PROPS)[number];
 
-export type StyleSnapshot = Readonly<Record<WhitelistedStyleProp, string>>;
+/** A pseudo-element property. `content` is only `present` or `none`: its text is never read out. */
+export type PseudoStyleProp =
+  `::${'before' | 'after'} ${WhitelistedStyleProp | 'content' | 'width' | 'height' | 'inset'}`;
+
+export type StyleProp = WhitelistedStyleProp | PseudoStyleProp;
+
+type AlwaysCapturedProp =
+  | `${'padding' | 'margin'}${'Top' | 'Right' | 'Bottom' | 'Left'}`
+  | 'color'
+  | 'backgroundColor'
+  | 'fontSize'
+  | 'borderRadius';
+
+/** Any other property is missing where it cannot matter, e.g. `objectFit` on a paragraph. */
+export type StyleSnapshot = Readonly<
+  Record<AlwaysCapturedProp, string> & Partial<Record<StyleProp, string>>
+>;
 
 export interface Rect {
   readonly x: number;
@@ -46,6 +113,19 @@ export interface ViewportMeta {
   readonly devicePixelRatio: number;
 }
 
+/**
+ * `position`: it never rests, but its size is its layout size and can be compared.
+ * `size`: neither position nor size ever rests. `scroll` and `scroll-size`: the same two, but they
+ * only change when the page scrolls.
+ */
+export type AnimatedGeometry = 'position' | 'size' | 'scroll' | 'scroll-size';
+
+/** How a value that never rests reads in a report. */
+export const ANIMATED_VALUE = '(animated)';
+
+/** What drives a style without end. Its value depends on the instant or the scroll, not on an edit. */
+export type LiveKind = 'time' | 'scroll';
+
 export interface NodeRecord {
   readonly id: string;
   readonly tag: string;
@@ -61,6 +141,10 @@ export interface NodeRecord {
   readonly viewportRect: Rect;
   readonly styles: StyleSnapshot;
   readonly structuralSignature: string;
+  /** What an animation without end leaves undecided: see `AnimatedGeometry`. */
+  readonly animated?: AnimatedGeometry;
+  /** Styles of this node that never rest. `styles` keeps the value they had at the capture. */
+  readonly live?: Readonly<Record<string, LiveKind>>;
 }
 
 export interface TruncationReport {
@@ -80,7 +164,7 @@ export interface Snapshot {
 }
 
 export interface StyleDelta {
-  readonly property: WhitelistedStyleProp;
+  readonly property: StyleProp;
   readonly before: string;
   readonly after: string;
 }
@@ -109,6 +193,8 @@ export interface DiffSummary {
   readonly resized: number;
   readonly styleChanged: number;
   readonly derivedShifts: number;
+  /** Inherited style changes that only repeat an ancestor's; left out of `styleChanged` and `total`. */
+  readonly derivedStyles: number;
   readonly total: number;
 }
 

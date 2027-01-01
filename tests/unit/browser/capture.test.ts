@@ -6,6 +6,8 @@ interface FakeElementConfig {
   readonly tag: string;
   readonly attributes?: Readonly<Record<string, string>>;
   readonly classes?: readonly string[];
+  /** A `class` attribute in another namespace, which `getAttribute('class')` returns first. */
+  readonly foreignClass?: string;
   readonly rect?: { left: number; top: number; width: number; height: number };
   readonly display?: string;
   readonly visibility?: string;
@@ -55,6 +57,9 @@ function createFakeDom(
   const build = (spec: FakeElementConfig): Element => {
     const attrs = new Map(Object.entries(spec.attributes ?? {}));
     const classNames = [...(spec.classes ?? [])];
+    if (classNames.length > 0 && !attrs.has('class')) {
+      attrs.set('class', classNames.join(' '));
+    }
     const rect = spec.rect ?? { left: 10, top: 20, width: 100, height: 40 };
     const children = (spec.children ?? []).map((child) => build(child));
     const element = {
@@ -63,7 +68,12 @@ function createFakeDom(
       children,
       classList: classNames,
       hasAttribute: (name: string) => attrs.has(name),
-      getAttribute: (name: string) => attrs.get(name) ?? null,
+      getAttribute: (name: string) =>
+        name === 'class' && spec.foreignClass !== undefined
+          ? spec.foreignClass
+          : (attrs.get(name) ?? null),
+      getAttributeNS: (namespace: string | null, name: string) =>
+        namespace === null ? (attrs.get(name) ?? null) : null,
       getBoundingClientRect: () => ({
         left: rect.left,
         top: rect.top,
@@ -92,6 +102,20 @@ function createFakeDom(
     return element;
   };
   return build(config);
+}
+
+function countClassListReads(elements: ArrayLike<Element>): () => number {
+  let reads = 0;
+  for (const element of Array.from(elements)) {
+    const classList = element.classList;
+    Object.defineProperty(element, 'classList', {
+      get: () => {
+        reads += 1;
+        return classList;
+      },
+    });
+  }
+  return () => reads;
 }
 
 describe('createNodeRefTracker', () => {
@@ -149,8 +173,8 @@ describe('captureSnapshot', () => {
       truncated: false,
       reason: 'none',
       capturedNodes: 2,
-      maxNodes: 1000,
-      maxDepth: 32,
+      maxNodes: 5000,
+      maxDepth: 64,
       elapsedMs: 0,
     });
     const button = snapshot.nodes[1];
@@ -284,5 +308,54 @@ describe('captureSnapshot', () => {
     expect(keyNode?.selector).toBe('section[data-miga-key="very-long-featur"]');
     expect(idNode?.domId).toBe('very-long-articl');
     expect(idNode?.selector).toBe('article#very-long-articl');
+  });
+
+  it('sanitizes each distinct class attribute once per capture and never reuses it in the next capture', () => {
+    const utility = Array.from({ length: 15 }, (_, index) => `u-${index}-px-4`);
+    const root = createFakeDom({
+      tag: 'main',
+      children: Array.from({ length: 40 }, () => ({
+        tag: 'div',
+        classes: ['card', ...utility, 'token_secret'],
+      })),
+    });
+    const classListReads = countClassListReads(root.children);
+
+    const first = captureSnapshot(root, { now: () => 0 });
+    const second = captureSnapshot(root, { now: () => 0 });
+
+    expect(classListReads()).toBe(2);
+    const cards = first.nodes.slice(1);
+    expect(cards).toHaveLength(40);
+    for (const [index, card] of cards.entries()) {
+      expect(card.classes.slice(0, 4)).toEqual(['[redacted]', 'card', 'u-0-px-4', 'u-1-px-4']);
+      expect(card.classes).toHaveLength(17);
+      const nth = index > 0 ? `:nth-of-type(${index + 1})` : '';
+      expect(card.selector).toBe(`main:nth-of-type(1) > div.[redacted].card.u-0-px-4${nth}`);
+    }
+    expect(second.nodes).toEqual(first.nodes);
+    expect(JSON.stringify(first.nodes)).not.toContain('token_secret');
+  });
+
+  it('keys the class cache on the attribute classList reflects, not a same-named foreign attribute', () => {
+    const foreign: FakeElementConfig = {
+      tag: 'div',
+      classes: ['api-key-card'],
+      foreignClass: 'btn',
+    };
+    const plain: FakeElementConfig = { tag: 'div', classes: ['btn'] };
+
+    const foreignFirst = captureSnapshot(
+      createFakeDom({ tag: 'main', children: [foreign, plain] }),
+      {
+        now: () => 0,
+      },
+    );
+    const plainFirst = captureSnapshot(createFakeDom({ tag: 'main', children: [plain, foreign] }), {
+      now: () => 0,
+    });
+
+    expect(foreignFirst.nodes.map((node) => node.classes)).toEqual([[], ['[redacted]'], ['btn']]);
+    expect(plainFirst.nodes.map((node) => node.classes)).toEqual([[], ['btn'], ['[redacted]']]);
   });
 });

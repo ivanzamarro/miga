@@ -217,6 +217,27 @@ describe('attachVite', () => {
     expect(harness.shown[0]?.changes[0]?.dx).toBe(24);
   });
 
+  it('signals that an update started before its diff, even when nothing changed', async () => {
+    const fakeHot = createFakeHot();
+    const harness = createFakeTarget([makeSnapshot(10)]);
+    const events: string[] = [];
+    const detach = attachVite(harness.target, fakeHot.hot, {
+      onUpdate: (phase) => events.push(phase),
+      onDiff: (diff) => events.push(`diff:${diff.changes.length}`),
+    });
+
+    fakeHot.emit('vite:beforeUpdate');
+    const beforeSettling = [...events];
+    fakeHot.emit('vite:afterUpdate');
+    harness.settles[0]?.resolve('settled');
+    await flushMicrotasks();
+    detach();
+    fakeHot.emit('vite:beforeUpdate');
+
+    expect(beforeSettling).toEqual(['started']);
+    expect(events).toEqual(['started', 'diff:0']);
+  });
+
   it('propagates timeout settleReason cleanly to compare, show, and onDiff', async () => {
     const fakeHot = createFakeHot();
     const harness = createFakeTarget([makeSnapshot(0), makeSnapshot(0), makeSnapshot(12)]);
@@ -423,12 +444,14 @@ describe('attachVite', () => {
     expect(harnessWithoutOff.shown).toHaveLength(0);
   });
 
-  it('reuses the initial attach snapshot for onSessionBaseline and forwards after snapshots to onDiff', async () => {
+  it('moves the session baseline to the page just before the first edit and forwards after snapshots to onDiff', async () => {
     const initial = makeSnapshot(0, 1);
     const before1 = makeSnapshot(0, 2);
     const after1 = makeSnapshot(24, 3);
+    const before2 = makeSnapshot(24, 4);
+    const after2 = makeSnapshot(48, 5);
     const fakeHot = createFakeHot();
-    const harness = createFakeTarget([initial, before1, after1]);
+    const harness = createFakeTarget([initial, before1, after1, before2, after2]);
     const sessionBaselines: Snapshot[] = [];
     const diffAfters: Array<Snapshot | undefined> = [];
     const detach = attachVite(harness.target, fakeHot.hot, {
@@ -443,10 +466,34 @@ describe('attachVite', () => {
     fakeHot.emit('vite:afterUpdate');
     harness.settles[0]?.resolve('settled');
     await flushMicrotasks();
+    fakeHot.emit('vite:beforeUpdate');
+    fakeHot.emit('vite:afterUpdate');
+    harness.settles[1]?.resolve('settled');
+    await flushMicrotasks();
     detach();
 
-    expect(sessionBaselines).toHaveLength(1);
-    expect(diffAfters).toEqual([after1]);
+    expect(sessionBaselines).toEqual([initial, before1]);
+    expect(diffAfters).toEqual([after1, after2]);
+  });
+
+  it('keeps the first session baseline when the page is empty just before the first edit', async () => {
+    const initial = makeSnapshot(0, 1);
+    const empty: Snapshot = { ...makeSnapshot(0, 2), nodes: [] };
+    const fakeHot = createFakeHot();
+    const harness = createFakeTarget([initial, empty, makeSnapshot(24, 3), makeSnapshot(24, 4)]);
+    const sessionBaselines: Snapshot[] = [];
+    const detach = attachVite(harness.target, fakeHot.hot, {
+      onSessionBaseline: (snap) => sessionBaselines.push(snap),
+    });
+
+    fakeHot.emit('vite:beforeUpdate');
+    fakeHot.emit('vite:afterUpdate');
+    harness.settles[0]?.resolve('settled');
+    await flushMicrotasks();
+    fakeHot.emit('vite:beforeUpdate');
+    detach();
+
+    expect(sessionBaselines).toEqual([initial]);
   });
 
   it('automatically detaches when hot.dispose fires', async () => {
@@ -517,6 +564,7 @@ describe('migaVitePlugin', () => {
     expect(script).toContain('globalThis.__MIGA__ = dev.hook;');
     expect(script).toContain('onSessionBaseline: dev.onSessionBaseline');
     expect(script).toContain('onDiff: dev.onDiff');
+    expect(script).toContain('onUpdate: dev.onUpdate');
     expect(script).toContain('dev.dispose();');
     expect(script).toContain('delete globalThis.__MIGA__;');
     expect(script).not.toContain('pinBaseline');

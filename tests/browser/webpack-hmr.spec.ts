@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -16,6 +17,8 @@ import webpack from 'webpack';
 import WebpackDevServer from 'webpack-dev-server';
 import { migaWebpackPlugin } from '@/adapters/webpack';
 import type { ExportReport, MigaDevHook } from '@/index';
+import { readAsAgent } from './agent-read';
+import { openWithLateFont } from './late-font';
 
 declare global {
   interface Window {
@@ -163,7 +166,8 @@ if (app !== null) {
 }
 
 async function startWebpackWorkspace(): Promise<WebpackWorkspace> {
-  const dir = mkdtempSync(join(tmpdir(), 'miga-webpack-hmr-'));
+  // The real path, so the `ignored` prefix below matches the resolved paths Webpack watches.
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'miga-webpack-hmr-')));
   writeFixtureFiles(dir);
   const compiler = webpack({
     mode: 'development',
@@ -179,6 +183,10 @@ async function startWebpackWorkspace(): Promise<WebpackWorkspace> {
     watchOptions: {
       poll: 40,
       aggregateTimeout: 20,
+      // Poll only the fixture. Webpack also watches the parent of every package.json or
+      // node_modules it looked for, up to `/`; rescanning the OS temp dir (~40k entries on a busy
+      // machine) every 40 ms took 130% CPU and stalled this process for up to 1.6 s at a time.
+      ignored: new RegExp(`^(?!${dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/)`),
     },
     resolve: {
       modules: [resolve(REPO_ROOT, 'node_modules'), 'node_modules'],
@@ -485,5 +493,27 @@ test('migaWebpackPlugin injects zero bytes in Webpack production mode', async ()
     expect(bundle).not.toContain('createMiga');
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a web font that arrives after the page opens is not reported as a session change', async ({
+  page,
+}) => {
+  const workspace = await startWebpackWorkspace();
+  try {
+    const errors = trackErrors(page);
+    const letFontIn = await openWithLateFont(page, workspace.url, '#app');
+    await letFontIn();
+
+    const cssPath = join(workspace.dir, 'src/style.css');
+    const css = readFileSync(cssPath, 'utf8');
+    writeFileSync(cssPath, css.replace('padding: 8px;', 'padding: 16px;'), 'utf8');
+    const { latest } = await readAsAgent(page, 0);
+
+    expect(latest).toContain('Padding 8px → 16px');
+    expect(await page.evaluate(() => window.__MIGA__?.getCumulativePrompt())).toBe(latest);
+    expect(errors).toEqual([]);
+  } finally {
+    await workspace.close();
   }
 });

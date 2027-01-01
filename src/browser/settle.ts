@@ -1,8 +1,8 @@
-// Post-update DOM settle watcher combining rAF, mutation quiet window, timeout cap, and cleanup.
+// Post-update DOM settle watcher combining rAF, mutation quiet window, running animations, timeout cap, and cleanup.
+import { BUILTIN_IGNORE_SELECTOR, collectShadowRoots } from './shadow';
 
 const DEFAULT_QUIET_MS = 120;
 const DEFAULT_TIMEOUT_MS = 1500;
-const BUILTIN_IGNORE_SELECTOR = '[data-miga-overlay], [data-miga-ignore]';
 
 export type SettleResult = 'settled' | 'timeout' | 'cancelled';
 
@@ -31,6 +31,8 @@ export interface SettleScheduler {
     root: Element,
     onMutations: (records: readonly MutationRecordLike[]) => void,
   ): MutationObserverHandle;
+  /** Animations in `root` and its subtree; without it, settling never waits for animations. */
+  getAnimations?(root: Element): readonly Animation[];
 }
 
 export interface SettleOptions {
@@ -64,17 +66,24 @@ function createBrowserScheduler(view: Window): SettleScheduler {
       const observer = new ObserverCtor((records) => {
         onMutations(records);
       });
-      observer.observe(target, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        characterData: true,
-      });
+      for (const scope of [target, ...collectShadowRoots(target)]) {
+        observer.observe(scope, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          characterData: true,
+        });
+      }
       return {
         disconnect() {
           observer.disconnect();
         },
       };
+    },
+    getAnimations(target) {
+      // jsdom and older engines lack Element.getAnimations.
+      const own = target.getAnimations?.({ subtree: true }) ?? [];
+      return own.concat(...collectShadowRoots(target).map((shadow) => shadow.getAnimations()));
     },
   };
 }
@@ -135,7 +144,8 @@ function isIgnoredTarget(target: Node, ignoreSelectors: readonly string[]): bool
       return true;
     }
   }
-  return false;
+  const host = (target.getRootNode?.() as Partial<ShadowRoot> | undefined)?.host;
+  return host !== undefined && isIgnoredTarget(host, ignoreSelectors);
 }
 
 function areAllNodesIgnored(
@@ -183,6 +193,23 @@ function hasRelevantMutation(
     return true;
   }
   return false;
+}
+
+// Frozen (rate 0), infinite (endTime Infinity), and scroll-driven (percentage endTime) animations never finish on their own.
+function hasRunningAnimation(
+  animations: readonly Animation[],
+  ignoreSelectors: readonly string[],
+): boolean {
+  return animations.some((animation) => {
+    const effect = animation.effect as KeyframeEffect | null;
+    const target = effect?.target;
+    return (
+      animation.playState === 'running' &&
+      animation.playbackRate !== 0 &&
+      Number.isFinite(effect?.getComputedTiming().endTime) &&
+      !(target && isIgnoredTarget(target, ignoreSelectors))
+    );
+  });
 }
 
 function resolveScheduler(
@@ -238,14 +265,25 @@ export function waitForSettle(root: Element, options?: SettleOptions): SettleHan
       }
       resolve(result);
     };
+    // A quiet DOM still paints stale values while finite transitions run, so poll them per frame.
+    const settleUnlessAnimating = (): void => {
+      quietTimerId = null;
+      rafId = null;
+      if (hasRunningAnimation(scheduler.getAnimations?.(root) ?? [], ignoreSelectors)) {
+        rafId = scheduler.requestAnimationFrame(settleUnlessAnimating);
+        return;
+      }
+      finish('settled');
+    };
     const scheduleQuiet = (): void => {
       if (quietTimerId !== null) {
         scheduler.clearTimeout(quietTimerId);
       }
-      quietTimerId = scheduler.setTimeout(() => {
-        quietTimerId = null;
-        finish('settled');
-      }, quietMs);
+      if (rafId !== null) {
+        scheduler.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      quietTimerId = scheduler.setTimeout(settleUnlessAnimating, quietMs);
     };
     finishRef = finish;
     observer = scheduler.observe(root, (records) => {

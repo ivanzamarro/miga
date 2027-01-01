@@ -203,7 +203,7 @@
       }
     },
     {
-      "includes": ["scripts/**", ".claude/hooks/**", "examples/**"],
+      "includes": ["scripts/**", "examples/**"],
       "linter": {
         "rules": {
           "suspicious": {

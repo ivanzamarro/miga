@@ -856,9 +856,9 @@ Use the Miga skill (node_modules/miga-ui/skills/miga/SKILL.md) against the open 
             <p class="recipe-tip">
               <strong class="recipe-tip-label">Boundary:</strong>
               <span id="recipe-tip-text">
-                Miga captures document coordinates across up to 1,000 visible nodes (not just the
-                current viewport) and tracks geometry plus 12 whitelisted styles—not box-shadow,
-                opacity, or ::before/::after.
+                Miga captures up to 5,000 visible nodes, not just the current viewport. It tracks
+                geometry plus 44 styles, ::before, ::after, and open shadow roots. It never reads
+                text, so a typo that keeps the same size goes unseen.
               </span>
             </p>
           </section>
@@ -1056,16 +1056,22 @@ Use the Miga skill (node_modules/miga-ui/skills/miga/SKILL.md) against the open 
                     Copy
                   </button>
                 </div>
-                <pre class="doc-code-pre"><code id="agent-snippet-code">(() => {
+                <pre class="doc-code-pre"><code id="agent-snippet-code">(async (seen) =&gt; {
   const m = globalThis.__MIGA__;
   if (!m) return null;
+  const end = Date.now() + 5000;
+  while (Date.now() &lt; end) {
+    const { pending, count } = m.getStatus().update;
+    if (!pending &amp;&amp; count &gt; seen) break;
+    await new Promise((done) =&gt; setTimeout(done, 100));
+  }
   return {
     status: m.getStatus(),
     latest: m.getLastPrompt(),
     baseline: m.getBaselinePrompt(),
     cumulative: m.getCumulativePrompt(),
   };
-})()</code></pre>
+})(0)</code></pre>
               </div>
               <p class="doc-caption">
                 <code>miga-ui</code> ships <code>skills/miga/SKILL.md</code> directly inside the
@@ -1098,13 +1104,14 @@ Use the Miga skill (node_modules/miga-ui/skills/miga/SKILL.md) against the open 
                   <div class="agent-contract-row">
                     <dt><code>getCumulative*()</code></dt>
                     <dd>
-                      Cumulative diff from initial tab load (independent of history rotation; may
-                      include pre-task edits).
+                      Cumulative diff from the page before the tab's first edit (independent of history
+                      rotation; may include pre-task edits).
                     </dd>
                   </div>
                   <div class="agent-contract-row">
                     <dt><code>getStatus()</code></dt>
                     <dd>
+                      <code>update</code> (is the latest report about your last edit?),
                       <code>sessionId</code>, <code>navigationType</code> (detects fresh post-reload
                       controllers), origin, comparability, <code>settleReason</code>, truncation,
                       and <code>continuityBroken</code>.
@@ -1172,15 +1179,15 @@ Use the Miga skill (node_modules/miga-ui/skills/miga/SKILL.md) against the open 
             <dl class="metrics-grid">
               <div class="metric-item">
                 <dt class="metric-lbl">p95 capture + diff on 500 visible nodes</dt>
-                <dd class="metric-val">4.10 ms</dd>
+                <dd class="metric-val">10.20 ms</dd>
               </div>
               <div class="metric-item">
                 <dt class="metric-lbl">gzip pure core / full browser library (incl. shared chunk)</dt>
-                <dd class="metric-val">6.73 / 26.51 kB</dd>
+                <dd class="metric-val">10.51 / 33.89 kB</dd>
               </div>
               <div class="metric-item">
                 <dt class="metric-lbl">gzip Vite / Next.js / Webpack 5 dev-only adapters</dt>
-                <dd class="metric-val">1.26 / 1.56 / 1.58 kB</dd>
+                <dd class="metric-val">1.30 / 2.51 / 1.68 kB</dd>
               </div>
               <div class="metric-item">
                 <dt class="metric-lbl">runtime dependencies, SSR-safe ESM</dt>
@@ -1189,7 +1196,7 @@ Use the Miga skill (node_modules/miga-ui/skills/miga/SKILL.md) against the open 
             </dl>
             <p class="metrics-note">
               Measured with <code>pnpm run benchmark</code> on Apple M1 Pro, Node 24, and Chromium
-              161 (3.50 ms p95 capture, 1.10 ms p95 pure diff).
+              161 (8.20 ms p95 capture, 3.80 ms p95 pure diff).
             </p>
           </div>
         </div>
@@ -1224,8 +1231,9 @@ Use the Miga skill (node_modules/miga-ui/skills/miga/SKILL.md) against the open 
                 <div class="ledger-row">
                   <dt>Computed styles</dt>
                   <dd>
-                    <code>padding*</code>, <code>margin*</code>, <code>color</code>,
-                    <code>backgroundColor</code>, <code>fontSize</code>, <code>borderRadius</code>
+                    44 in total: spacing, color, type, borders, shadows, backgrounds, opacity,
+                    filters, transforms, and layers, also on <code>::before</code> and
+                    <code>::after</code>
                   </dd>
                 </div>
                 <div class="ledger-row">
@@ -1264,10 +1272,9 @@ Use the Miga skill (node_modules/miga-ui/skills/miga/SKILL.md) against the open 
           <div class="scope-box">
             <span class="scope-label">Out of scope in v0</span>
             <p class="scope-list">
-              <code>&lt;canvas&gt;</code> pixel internals, CSS pseudo-elements
-              (<code>::before</code> and <code>::after</code>), <code>&lt;video&gt;</code> and
-              image bitmaps, closed shadow roots, cross-origin <code>&lt;iframe&gt;</code>s, and
-              causal source-line attribution.
+              Pixels inside <code>&lt;canvas&gt;</code>, <code>&lt;video&gt;</code>, and images, text
+              edits that keep the same size, closed shadow roots, <code>&lt;iframe&gt;</code>
+              contents, and causal source-line attribution.
             </p>
           </div>
         </div>

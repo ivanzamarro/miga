@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildRedactedSelector, sanitizeClasses, sanitizeToken } from '@/browser/privacy';
+import {
+  buildRedactedSelector,
+  redactUrls,
+  sanitizeClasses,
+  sanitizeToken,
+} from '@/browser/privacy';
 
 describe('sanitizeToken', () => {
   it('preserves safe tokens while trimming surrounding whitespace', () => {
@@ -232,5 +237,60 @@ describe('buildRedactedSelector', () => {
 
     expect(keySelector).toBe('div[data-miga-key="very-long-compon"]');
     expect(idSelector).toBe('section#very-long-sectio');
+  });
+
+  it('re-redacts classes that only turn sensitive once truncated, also for a reused frozen list', () => {
+    const classes = sanitizeClasses(['tokenizer', 'row'], 5);
+    const info = {
+      tag: 'li',
+      migaKey: null,
+      domId: null,
+      classes,
+      nthOfType: 1,
+      parentSelector: null,
+      tokenMaxLength: 5,
+    };
+
+    const first = buildRedactedSelector(info);
+    const second = buildRedactedSelector(info);
+    const shorter = buildRedactedSelector({ ...info, tokenMaxLength: 2 });
+
+    expect(classes).toEqual(['row', 'token']);
+    expect(first).toBe('li.[redacted].row');
+    expect(second).toBe(first);
+    expect(shorter).toBe('li.[redacted].ro');
+  });
+
+  it('sanitizes a mutable class list again on every call so a later secret never reaches the selector', () => {
+    const classes = ['row'];
+    const info = {
+      tag: 'li',
+      migaKey: null,
+      domId: null,
+      classes,
+      nthOfType: 1,
+      parentSelector: null,
+    };
+
+    const before = buildRedactedSelector(info);
+    classes[0] = 'token_abc';
+    const after = buildRedactedSelector(info);
+
+    expect(before).toBe('li.row');
+    expect(after).toBe('li.[redacted]');
+  });
+});
+
+describe('redactUrls', () => {
+  it('replaces every address, however it is quoted, with a stable fingerprint', () => {
+    const value = 'url("/a(1).png?token=abc\\"def"), linear-gradient(red, blue), url(#clip)';
+
+    const redacted = redactUrls(value);
+
+    expect(redacted).toMatch(
+      /^url\(\[redacted:\w+\]\), linear-gradient\(red, blue\), url\(\[redacted:\w+\]\)$/,
+    );
+    expect(redactUrls(value)).toBe(redacted);
+    expect(redactUrls('url("/a.png")')).not.toBe(redactUrls('url("/b.png")'));
   });
 });

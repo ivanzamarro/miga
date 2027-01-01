@@ -3,6 +3,12 @@ import { computeStructuralSignature } from '@/core/identity';
 import { matchNodes } from '@/core/match';
 import { createNode, createRect } from './fixtures';
 
+// Not wall time: on a busy machine the process waits for its turn longer than it works.
+function cpuMs(since: NodeJS.CpuUsage): number {
+  const { user, system } = process.cpuUsage(since);
+  return (user + system) / 1000;
+}
+
 describe('matchNodes deterministic tiers', () => {
   it('matches Tier 1 unique migaKey before domId, nodeRefId, and heuristic', () => {
     const before = [createNode({ id: 'b1', migaKey: 'hero', domId: 'old-id', nodeRefId: 1 })];
@@ -393,6 +399,63 @@ describe('matchNodes deterministic tiers', () => {
     expect(byBefore.get('b-panel')).toBe('a-panel');
   });
 
+  it('leaves new and removed siblings of a kept sibling to the heuristic, not sibling order', () => {
+    const before = [
+      createNode({ id: 'b-app', tag: 'div', domId: 'app', nodeRefId: 1 }),
+      createNode({ id: 'b-card', tag: 'div', parentId: 'b-app', nodeRefId: 2 }),
+      createNode({ id: 'b-banner', tag: 'div', parentId: 'b-app', docRect: createRect({ y: 80 }) }),
+    ];
+    const after = [
+      createNode({ id: 'a-app', tag: 'div', domId: 'app', nodeRefId: 1 }),
+      createNode({ id: 'a-card', tag: 'div', parentId: 'a-app', nodeRefId: 2 }),
+      createNode({ id: 'a-item', tag: 'div', parentId: 'a-app', docRect: createRect({ y: 136 }) }),
+    ];
+
+    const result = matchNodes(before, after);
+
+    expect(result.unmatchedBefore.map((node) => node.id)).toEqual(['b-banner']);
+    expect(result.unmatchedAfter.map((node) => node.id)).toEqual(['a-item']);
+  });
+
+  it('never pairs siblings with different explicit keys by sibling order', () => {
+    const before = [
+      createNode({ id: 'b-app', tag: 'div', migaKey: 'app' }),
+      createNode({
+        id: 'b-banner',
+        tag: 'div',
+        parentId: 'b-app',
+        migaKey: 'banner',
+        docRect: createRect({ y: 80 }),
+      }),
+    ];
+    const after = [
+      createNode({ id: 'a-app', tag: 'div', migaKey: 'app' }),
+      createNode({
+        id: 'a-item',
+        tag: 'div',
+        parentId: 'a-app',
+        migaKey: 'item',
+        docRect: createRect({ y: 136 }),
+      }),
+    ];
+
+    const result = matchNodes(before, after);
+
+    expect(result.matched.map((pair) => pair.before.id)).toEqual(['b-app']);
+  });
+
+  it('never pairs children of an unmatched parent with root-level nodes by sibling order', () => {
+    const before = [
+      createNode({ id: 'b-aside', tag: 'aside' }),
+      createNode({ id: 'b-child', tag: 'p', parentId: 'b-aside' }),
+    ];
+    const after = [createNode({ id: 'a-root-p', tag: 'p' })];
+
+    const result = matchNodes(before, after);
+
+    expect(result.matched).toHaveLength(0);
+  });
+
   it('handles 600 unmatched same-tag nodes quickly and deterministically without quadratic blowup', () => {
     const identicalSig = 'path=main>div|role=-|classes=row';
     const identicalBefore = Array.from({ length: 600 }, (_, i) =>
@@ -414,9 +477,9 @@ describe('matchNodes deterministic tiers', () => {
       }),
     );
 
-    const startIdentical = performance.now();
+    const startIdentical = process.cpuUsage();
     const identicalResult = matchNodes(identicalBefore, identicalAfter);
-    const identicalMs = performance.now() - startIdentical;
+    const identicalMs = cpuMs(startIdentical);
 
     expect(identicalMs).toBeLessThan(100);
     expect(identicalResult.matched).toHaveLength(0);
@@ -444,9 +507,9 @@ describe('matchNodes deterministic tiers', () => {
       }),
     );
 
-    const startDistinct = performance.now();
+    const startDistinct = process.cpuUsage();
     const distinctResult = matchNodes(distinctBefore, distinctAfter);
-    const distinctMs = performance.now() - startDistinct;
+    const distinctMs = cpuMs(startDistinct);
 
     expect(distinctMs).toBeLessThan(100);
     expect(distinctResult.matched).toHaveLength(600);

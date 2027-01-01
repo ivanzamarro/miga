@@ -176,6 +176,21 @@ export interface DevReferenceStatus {
   readonly truncated: boolean;
 }
 
+// An update is an HMR tick, or a settled burst of DOM and stylesheet changes in the Next.js adapter.
+export interface DevUpdateStatus {
+  /** An update is still settling, so every report describes an older one. */
+  readonly pending: boolean;
+  /** Updates settled since this session started, whether or not anything visible changed. */
+  readonly count: number;
+  /** Which update `latest` describes. Below `count`, later ones changed nothing Miga tracks. */
+  readonly latestFrom: number;
+  /** Milliseconds since the last update settled, or null before the first one. */
+  readonly ageMs: number | null;
+}
+
+/** `unchanged`: settled without a diff. `skipped`: dropped, for example by a route change. */
+export type DevUpdatePhase = 'started' | 'unchanged' | 'skipped';
+
 export interface MigaDevStatus {
   readonly sessionId: string;
   readonly navigationType: DevNavigationType;
@@ -183,6 +198,7 @@ export interface MigaDevStatus {
   readonly hasSessionBaseline: boolean;
   readonly hasPinnedBaseline: boolean;
   readonly continuityBroken: boolean;
+  readonly update: DevUpdateStatus;
   readonly latest: DevReferenceStatus;
   readonly baseline: DevReferenceStatus;
   readonly cumulative: DevReferenceStatus;
@@ -202,6 +218,7 @@ export interface MigaDevHookController {
   readonly hook: Readonly<MigaDevHook>;
   onSessionBaseline(snapshot: Snapshot): void;
   onDiff(diff: Diff, after?: Snapshot): void;
+  onUpdate(phase: DevUpdatePhase): void;
   dispose(): void;
 }
 
@@ -608,7 +625,17 @@ export function createDevHook(miga: MigaInstance): MigaDevHookController {
   let brokenSnapshots = new WeakSet<Snapshot>();
   let pinnedCache: CachedBaselineDiff | null = null;
   let cumulativeCache: CachedBaselineDiff | null = null;
+  let pending = false;
+  let count = 0;
+  let latestFrom = 0;
+  let settledAtMs: number | null = null;
   let disposed = false;
+
+  const finishUpdate = (): void => {
+    pending = false;
+    count += 1;
+    settledAtMs = Date.now();
+  };
 
   const resolveAfter = (): Snapshot | null => {
     if (lastAfter !== null) {
@@ -689,6 +716,12 @@ export function createDevHook(miga: MigaInstance): MigaDevHookController {
         hasSessionBaseline: !disposed && sessionBaseline !== null,
         hasPinnedBaseline: !disposed && history.pinnedBaseline !== null,
         continuityBroken: !disposed && continuityBroken,
+        update: {
+          pending,
+          count,
+          latestFrom,
+          ageMs: settledAtMs !== null ? Date.now() - settledAtMs : null,
+        },
         latest: toReferenceStatus('latest-hmr', latest),
         baseline: toReferenceStatus('pinned-baseline', getPinnedDiff()),
         cumulative: toReferenceStatus('session-start', getCumulativeDiff()),
@@ -699,7 +732,8 @@ export function createDevHook(miga: MigaInstance): MigaDevHookController {
   return {
     hook,
     onSessionBaseline(snapshot: Snapshot): void {
-      if (disposed || sessionBaseline !== null || continuityBroken) {
+      // Before the first diff, a newer page is a better start: fonts and images arrive late.
+      if (disposed || continuityBroken || (sessionBaseline !== null && lastDiff !== null)) {
         return;
       }
       sessionBaseline = snapshot;
@@ -710,13 +744,29 @@ export function createDevHook(miga: MigaInstance): MigaDevHookController {
       }
       lastDiff = diff;
       lastAfter = after ?? null;
+      finishUpdate();
+      latestFrom = count;
       if (diff.settleReason === 'full-reload') {
         continuityBroken = true;
         recordBrokenSnapshots(brokenSnapshots, sessionBaseline, lastAfter, miga.getHistory());
       }
     },
+    onUpdate(phase: DevUpdatePhase): void {
+      if (disposed) {
+        return;
+      }
+      // Only a started update can end unchanged: a follow-up check of a reported one is not new.
+      if (phase === 'unchanged' && pending) {
+        finishUpdate();
+      }
+      pending = phase === 'started';
+    },
     dispose(): void {
       disposed = true;
+      pending = false;
+      count = 0;
+      latestFrom = 0;
+      settledAtMs = null;
       sessionBaseline = null;
       lastDiff = null;
       lastAfter = null;

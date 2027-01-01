@@ -286,6 +286,10 @@ test('built dist-site showcase renders cleanly across 1440px, 390px, and 320px w
     await page.locator('#btn-shadow-hud').click();
     await expect(overlay.locator('.miga-drawer')).toBeHidden();
 
+    await page.locator('#btn-reset').click();
+    await page.locator('#btn-noise').click();
+    await expect(page.locator('#playground-status')).toContainText('0 changes detected');
+
     // Agents tabs
     await page.locator('#tab-agent-skill').click();
     await expect(page.locator('#agent-snippet-code')).toContainText('skills/miga/SKILL.md');

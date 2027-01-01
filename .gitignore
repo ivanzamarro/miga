@@ -9,3 +9,10 @@ playwright-report/
 .DS_Store
 video/
 benchmarks/agent-coding/results/
+
+# Local agent tooling
+/.harness
+/.claude
+/.agents
+/AGENTS.md
+/CLAUDE.md

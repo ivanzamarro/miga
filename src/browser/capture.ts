@@ -1,20 +1,30 @@
 // Read-only batched DOM snapshot capture with budgets, exclusions, and WeakMap node refs.
 import { computeStructuralSignature } from '../core/identity';
-import {
-  type NodeRecord,
-  type Rect,
-  type Snapshot,
-  type StyleSnapshot,
-  type TruncationReason,
-  type ViewportMeta,
-  WHITELISTED_STYLE_PROPS,
+import type {
+  AnimatedGeometry,
+  NodeRecord,
+  Rect,
+  Snapshot,
+  TruncationReason,
+  ViewportMeta,
 } from '../core/types';
+import {
+  collectEndlessAnimations,
+  describeMotion,
+  type EndlessAnimations,
+  mergeGeometry,
+  readVariableMasks,
+  type VariableMask,
+} from './animations';
 import { buildRedactedSelector, REDACTED_TOKEN, sanitizeClasses, sanitizeToken } from './privacy';
+import { collectShadowRoots, DEV_TOOL_TAGS } from './shadow';
+import { readStyles } from './styles';
 
-const DEFAULT_MAX_NODES = 1000;
-const DEFAULT_MAX_DEPTH = 32;
+// Real pages show 1,200 to 4,300 elements, and an edit past the cut goes unseen.
+const DEFAULT_MAX_NODES = 5000;
+const DEFAULT_MAX_DEPTH = 64;
 const DEFAULT_MAX_STRING_LENGTH = 80;
-const DEFAULT_MAX_TIME_MS = 100;
+const DEFAULT_MAX_TIME_MS = 250;
 
 const EXCLUDED_TAGS: ReadonlySet<string> = new Set([
   'script',
@@ -23,6 +33,7 @@ const EXCLUDED_TAGS: ReadonlySet<string> = new Set([
   'meta',
   'noscript',
   'template',
+  ...DEV_TOOL_TAGS,
 ]);
 
 export interface NodeRefTracker {
@@ -45,6 +56,9 @@ interface TraverseFrame {
   readonly parentId: string | null;
   readonly parentSelector: string | null;
   readonly ancestorTags: readonly string[];
+  /** An ancestor is moving without end, so this element is too. */
+  readonly animated: AnimatedGeometry | null;
+  readonly masks: readonly VariableMask[];
   readonly siblingIndex: number;
   readonly nthOfType: number;
 }
@@ -137,14 +151,6 @@ function classifyVisibility(
   return 'visible';
 }
 
-function readWhitelistedStyles(style: CSSStyleDeclaration | null): StyleSnapshot {
-  const result: Record<string, string> = {};
-  for (const prop of WHITELISTED_STYLE_PROPS) {
-    result[prop] = style !== null ? style[prop] : '';
-  }
-  return result as StyleSnapshot;
-}
-
 function readSafeIdentity(raw: string | null, maxLength: number): string | null {
   if (raw === null) {
     return null;
@@ -156,15 +162,41 @@ function readSafeIdentity(raw: string | null, maxLength: number): string | null 
   return safe;
 }
 
+// Keyed by the raw no-namespace `class` attribute (what classList reflects) and owned by one
+// capture, so raw class strings die with it.
+function readSafeClasses(
+  element: Element,
+  cache: Map<string, readonly string[]>,
+  maxLength: number,
+): readonly string[] {
+  const raw = element.getAttributeNS(null, 'class') ?? '';
+  let safe = cache.get(raw);
+  if (safe === undefined) {
+    safe = sanitizeClasses(element.classList, maxLength);
+    cache.set(raw, safe);
+  }
+  return safe;
+}
+
 function pushChildFrames(
   stack: TraverseFrame[],
   element: Element,
-  depth: number,
-  parentId: string | null,
-  parentSelector: string | null,
-  ancestorTags: readonly string[],
+  shared: Omit<TraverseFrame, 'element' | 'siblingIndex' | 'nthOfType'>,
 ): void {
-  const children = element.children;
+  pushFrames(stack, element.children, shared);
+  // Pushed last, so visited first: what the component draws comes before what it was given.
+  const shadow = element.shadowRoot?.children;
+  if (shadow) {
+    const host = shared.parentSelector ?? element.tagName.toLowerCase();
+    pushFrames(stack, shadow, { ...shared, parentSelector: `${host}::shadow` });
+  }
+}
+
+function pushFrames(
+  stack: TraverseFrame[],
+  children: HTMLCollection,
+  shared: Omit<TraverseFrame, 'element' | 'siblingIndex' | 'nthOfType'>,
+): void {
   if (children.length === 0) {
     return;
   }
@@ -178,15 +210,7 @@ function pushChildFrames(
     const childTag = child.tagName.toLowerCase();
     const nthOfType = (tagCounts.get(childTag) ?? 0) + 1;
     tagCounts.set(childTag, nthOfType);
-    frames.push({
-      element: child,
-      depth,
-      parentId,
-      parentSelector,
-      ancestorTags,
-      siblingIndex: index,
-      nthOfType,
-    });
+    frames.push({ ...shared, element: child, siblingIndex: index, nthOfType });
   }
   for (let index = frames.length - 1; index >= 0; index -= 1) {
     const frame = frames[index];
@@ -196,24 +220,47 @@ function pushChildFrames(
   }
 }
 
+type Box = Pick<DOMRectReadOnly, 'left' | 'top' | 'width' | 'height'>;
+
+// A transform that never ends also scales the rectangle. The layout size under it holds still.
+function readRestingBox(
+  element: Element,
+  rect: Box,
+  animated: AnimatedGeometry | null,
+): { readonly box: Box; readonly animated: AnimatedGeometry | null } {
+  if (animated === null || animated.endsWith('size')) {
+    return { box: rect, animated };
+  }
+  const { offsetWidth: width, offsetHeight: height } = element as Partial<HTMLElement>;
+  if (width === undefined || height === undefined) {
+    return { box: rect, animated: animated === 'scroll' ? animated : 'size' };
+  }
+  const left = rect.left + (rect.width - width) / 2;
+  const top = rect.top + (rect.height - height) / 2;
+  return { box: { left, top, width, height }, animated };
+}
+
 function buildNodeRecord(params: {
   readonly id: string;
   readonly frame: TraverseFrame;
-  readonly rect: Pick<DOMRectReadOnly, 'left' | 'top' | 'width' | 'height'>;
+  readonly rect: Box;
   readonly style: CSSStyleDeclaration | null;
-  readonly viewport: ViewportMeta;
-  readonly maxStringLength: number;
-  readonly nodeRefTracker: NodeRefTracker | undefined;
+  readonly animated: AnimatedGeometry | null;
+  readonly masks: readonly VariableMask[];
+  readonly ctx: CaptureContext;
 }): NodeRecord {
-  const { frame, rect, viewport, maxStringLength } = params;
+  const { frame, ctx } = params;
+  const { viewport, maxStringLength, nodeRefTracker } = ctx;
   const { element } = frame;
+  const animation = ctx.animations.byElement.get(element);
+  const { box: rect, animated } = readRestingBox(element, params.rect, params.animated);
   const tag = element.tagName.toLowerCase();
   const rawMigaKey = element.getAttribute('data-miga-key');
   const rawDomId = element.getAttribute('id');
   const migaKey = readSafeIdentity(rawMigaKey, maxStringLength);
   const domId = readSafeIdentity(rawDomId, maxStringLength);
   const role = readSafeIdentity(element.getAttribute('role'), maxStringLength);
-  const classes = sanitizeClasses(element.classList, maxStringLength);
+  const classes = readSafeClasses(element, ctx.classCache, maxStringLength);
   const selector = buildRedactedSelector({
     tag,
     migaKey: rawMigaKey,
@@ -242,19 +289,20 @@ function buildNodeRecord(params: {
     siblingIndex: frame.siblingIndex,
     migaKey,
     domId,
-    nodeRefId: params.nodeRefTracker !== undefined ? params.nodeRefTracker.getId(element) : null,
+    nodeRefId: nodeRefTracker !== undefined ? nodeRefTracker.getId(element) : null,
     selector,
     role,
     classes,
     docRect,
     viewportRect,
-    styles: readWhitelistedStyles(params.style),
+    styles: readStyles(element, params.style, ctx.view, animation, params.masks),
     structuralSignature: computeStructuralSignature({
       tag,
       ancestorTags: frame.ancestorTags,
       role,
       classes,
     }),
+    ...describeMotion(animation, animated),
   };
 }
 
@@ -266,6 +314,8 @@ interface CaptureContext {
   readonly maxDepth: number;
   readonly maxStringLength: number;
   readonly nodeRefTracker: NodeRefTracker | undefined;
+  readonly classCache: Map<string, readonly string[]>;
+  readonly animations: EndlessAnimations;
   readonly stack: TraverseFrame[];
   readonly nodes: NodeRecord[];
 }
@@ -284,16 +334,18 @@ function visitFrame(frame: TraverseFrame, ctx: CaptureContext): TruncationReason
     return null;
   }
   const tag = frame.element.tagName.toLowerCase();
-  const nextAncestors = [...frame.ancestorTags, tag];
+  const animation = ctx.animations.byElement.get(frame.element);
+  const masks = readVariableMasks(frame.masks, animation, style);
+  const shared = {
+    depth: frame.depth + 1,
+    parentId: frame.parentId,
+    parentSelector: frame.parentSelector,
+    ancestorTags: [...frame.ancestorTags, tag],
+    animated: mergeGeometry(frame.animated, animation?.geometry ?? null),
+    masks: masks.filter((mask) => mask.inherits),
+  };
   if (visibility === 'skip-self') {
-    pushChildFrames(
-      ctx.stack,
-      frame.element,
-      frame.depth + 1,
-      frame.parentId,
-      frame.parentSelector,
-      nextAncestors,
-    );
+    pushChildFrames(ctx.stack, frame.element, shared);
     return null;
   }
   if (ctx.nodes.length >= ctx.maxNodes) {
@@ -304,19 +356,16 @@ function visitFrame(frame: TraverseFrame, ctx: CaptureContext): TruncationReason
     frame,
     rect,
     style,
-    viewport: ctx.viewport,
-    maxStringLength: ctx.maxStringLength,
-    nodeRefTracker: ctx.nodeRefTracker,
+    animated: shared.animated,
+    masks,
+    ctx,
   });
   ctx.nodes.push(record);
-  pushChildFrames(
-    ctx.stack,
-    frame.element,
-    frame.depth + 1,
-    record.id,
-    record.selector,
-    nextAncestors,
-  );
+  pushChildFrames(ctx.stack, frame.element, {
+    ...shared,
+    parentId: record.id,
+    parentSelector: record.selector,
+  });
   return null;
 }
 
@@ -362,6 +411,11 @@ export function captureSnapshot(root: Element, options?: CaptureOptions): Snapsh
     maxDepth,
     maxStringLength,
     nodeRefTracker: options?.nodeRefTracker,
+    classCache: new Map(),
+    animations: collectEndlessAnimations(
+      [root.ownerDocument, ...collectShadowRoots(root)],
+      () => now() - startedAt > maxTimeMs / 2,
+    ),
     stack: [
       {
         element: root,
@@ -369,13 +423,17 @@ export function captureSnapshot(root: Element, options?: CaptureOptions): Snapsh
         parentId: null,
         parentSelector: null,
         ancestorTags: [],
+        animated: null,
+        masks: [],
         siblingIndex: 0,
         nthOfType: 1,
       },
     ],
     nodes: [],
   };
-  const truncationReason = traverseTree(ctx, now, startedAt, maxTimeMs);
+  const walkReason = traverseTree(ctx, now, startedAt, maxTimeMs);
+  const truncationReason =
+    walkReason === 'none' && !ctx.animations.isComplete ? 'max-time' : walkReason;
   const elapsedMs = Math.max(0, now() - startedAt);
   return {
     capturedAtMs: startedAt,
