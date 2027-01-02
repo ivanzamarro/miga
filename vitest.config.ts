@@ -10,5 +10,7 @@ export default defineConfig({
   test: {
     include: ['tests/unit/**/*.test.ts', 'tests/harness/**/*.test.ts'],
     environment: 'node',
+    // No test measures time with this: a busy machine just needs longer for the long lists.
+    testTimeout: 30_000,
   },
 });

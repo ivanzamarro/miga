@@ -322,7 +322,7 @@ export function createMiga(options?: MigaOptions): MigaInstance {
   const activeSettles = new Set<SettleHandle>();
   const diffPairs = new WeakMap<Diff, SnapshotPair>();
   let brokenSnapshots = new WeakSet<Snapshot>();
-  let history = createEditHistory(options?.maxHistory ?? 10);
+  let history = createEditHistory(options?.maxHistory);
   let comparingToBaseline = false;
   let overlay: OverlayController | null = null;
   let disposed = false;
@@ -528,7 +528,7 @@ export function createMiga(options?: MigaOptions): MigaInstance {
       activeSettles.clear();
       overlay?.dispose();
       overlay = null;
-      history = createEditHistory(options?.maxHistory ?? 10);
+      history = createEditHistory(options?.maxHistory);
       brokenSnapshots = new WeakSet<Snapshot>();
       comparingToBaseline = false;
     },

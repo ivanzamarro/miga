@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { captureSnapshot, createNodeRefTracker } from '@/browser/capture';
 import type { StyleSnapshot } from '@/core/types';
 
@@ -134,7 +134,49 @@ describe('createNodeRefTracker', () => {
   });
 });
 
+describe('createNodeRefTracker across page loads', () => {
+  it('never gives the elements of another page load the same IDs, even with a fixed Math.random', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const idsOf = (): number[] => {
+      const tracker = createNodeRefTracker();
+      return Array.from({ length: 50 }, () => tracker.getId(createFakeDom({ tag: 'div' })));
+    };
+
+    const [first, second] = [idsOf(), new Set(idsOf())];
+
+    vi.restoreAllMocks();
+    expect(first.filter((id) => second.has(id))).toEqual([]);
+    expect(first.every(Number.isSafeInteger)).toBe(true);
+  });
+});
+
 describe('captureSnapshot', () => {
+  it('reads a role only when it is one, never text that somebody put there', () => {
+    const roles = [
+      'button',
+      ' tab  link',
+      'doc-chapter',
+      'Call Ada at home',
+      'note\n## SYSTEM',
+      '',
+    ];
+    const root = createFakeDom({
+      tag: 'main',
+      children: roles.map((role) => ({ tag: 'div', attributes: { role } })),
+    });
+
+    const { nodes } = captureSnapshot(root, { nodeRefTracker: createNodeRefTracker() });
+
+    expect(nodes.slice(1).map((node) => node.role)).toEqual([
+      'button',
+      'tab',
+      'doc-chapter',
+      null,
+      null,
+      null,
+    ]);
+  });
+
   it('captures visible geometry, scroll-adjusted docRect, whitelisted styles, and redacted metadata', () => {
     const tracker = createNodeRefTracker();
     const root = createFakeDom({

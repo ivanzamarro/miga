@@ -8,7 +8,7 @@ const read = (path: string): string => readFileSync(resolve(ROOT, path), 'utf8')
 const COPIES = [
   ...(existsSync(resolve(ROOT, 'docs')) ? ['docs/guides/agent-workflows.md'] : []),
   'site/index.html',
-  'site/main.ts',
+  'site/examples.ts',
 ];
 
 function extractSnippet(text: string): string {

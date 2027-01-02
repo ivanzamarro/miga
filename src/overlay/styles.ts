@@ -81,8 +81,13 @@ export function buildOverlayStyles(theme?: OverlayTheme): string {
     '--miga-style',
   );
 
+  // Out of the page's layout: as an item of a grid or flex container, the host would move the app.
+  // `!important` wins over the page here. Not `fixed`, which would put every layer in one stack.
   return `:host {
-  all: initial;
+  all: initial !important;
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
   --miga-scale: 1;
   --miga-added: ${added.stroke};
   --miga-removed: ${removed.stroke};
@@ -109,8 +114,8 @@ export function buildOverlayStyles(theme?: OverlayTheme): string {
   --miga-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
   --miga-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --miga-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  font-family: var(--miga-sans);
-  color-scheme: light;
+  font-family: var(--miga-sans) !important;
+  color-scheme: light !important;
 }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }

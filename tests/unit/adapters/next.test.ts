@@ -3,6 +3,7 @@ import {
   type AttachNextOptions,
   attachNext,
   type MigaNextTarget,
+  type NextConfigLike,
   type NextMutationObserverLike,
   type NextMutationRecordLike,
   type NextWebpackConfigLike,
@@ -234,8 +235,27 @@ async function flushMicrotasks(): Promise<void> {
 }
 
 describe('Next.js adapter: withMiga()', () => {
+  const wrap = (...args: Parameters<typeof withMiga<NextConfigLike>>) =>
+    withMiga(...args) as Required<NextConfigLike>;
+
+  it('takes and returns a config type without an index signature, as the one of Next.js', () => {
+    interface NextConfig {
+      reactStrictMode?: boolean;
+      webpack?: ((config: { mode: string }, context: { buildId: string }) => unknown) | null;
+    }
+    const nextConfig: NextConfig = { reactStrictMode: true };
+
+    const wrapped: NextConfig = withMiga(nextConfig);
+
+    expect(wrapped.reactStrictMode).toBe(true);
+    // @ts-expect-error Next.js also takes a function, but there is nothing to wrap until it runs.
+    withMiga(() => nextConfig);
+    // @ts-expect-error The same with a promise.
+    withMiga(Promise.resolve(nextConfig));
+  });
+
   it('attaches migaWebpackPlugin only on client development builds', () => {
-    const wrapped = withMiga({ reactStrictMode: true }, { quietMs: 200 });
+    const wrapped = wrap({ reactStrictMode: true }, { quietMs: 200 });
     const config: NextWebpackConfigLike = { plugins: [] };
 
     const result = wrapped.webpack?.(config, { dev: true, isServer: false });
@@ -247,7 +267,7 @@ describe('Next.js adapter: withMiga()', () => {
   });
 
   it('skips plugin injection on production and server/edge builds', () => {
-    const wrapped = withMiga({});
+    const wrapped = wrap({});
     const prodConfig: NextWebpackConfigLike = { plugins: [] };
     const serverConfig: NextWebpackConfigLike = { plugins: [] };
 
@@ -263,7 +283,7 @@ describe('Next.js adapter: withMiga()', () => {
       cfg.plugins = [...(cfg.plugins ?? []), { apply() {} }];
       return cfg;
     });
-    const wrapped = withMiga({ webpack: userWebpack });
+    const wrapped = wrap({ webpack: userWebpack });
     const config: NextWebpackConfigLike = { plugins: [] };
 
     wrapped.webpack?.(config, { dev: true, isServer: false });
@@ -274,7 +294,7 @@ describe('Next.js adapter: withMiga()', () => {
 
   it('watches the page instead of webpack HMR, which server component edits never reach', () => {
     const entries: string[] = [];
-    const result = withMiga({}, { ignore: ['[data-clock]'] }).webpack(
+    const result = wrap({}, { ignore: ['[data-clock]'] }).webpack(
       {},
       { dev: true, isServer: false },
     );
@@ -297,8 +317,17 @@ describe('Next.js adapter: withMiga()', () => {
     expect(entries[0]).not.toContain('attachWebpack');
   });
 
+  it('returns the config of the app untouched in production', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const nextConfig = { reactStrictMode: true };
+
+    expect(wrap(nextConfig)).toBe(nextConfig);
+    expect(wrap()).toEqual({});
+    vi.unstubAllEnvs();
+  });
+
   it('works cleanly with zero arguments', () => {
-    const wrapped = withMiga();
+    const wrapped = wrap();
     const config: NextWebpackConfigLike = {};
 
     wrapped.webpack?.(config, { dev: true, isServer: false });

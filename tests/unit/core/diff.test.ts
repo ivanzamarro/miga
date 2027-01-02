@@ -735,6 +735,41 @@ describe('compareSnapshots on remounted trees', () => {
     ]);
   });
 
+  it('doubts a child that came with a card, if the card may be the one that already had it', () => {
+    const card = (id: string, index: number, tags: readonly string[]): NodeRecord[] => [
+      createNode({
+        id,
+        tag: 'section',
+        parentId: `${id[0]}-list`,
+        siblingIndex: index,
+        classes: ['card'],
+        docRect: createRect({ y: index * 100, height: 90 }),
+      }),
+      ...tags.map((tag, child) =>
+        createNode({ id: `${id}-${tag}`, tag, parentId: id, siblingIndex: child }),
+      ),
+    ];
+    const list = (side: string, cards: readonly (readonly string[])[]): Snapshot =>
+      createSnapshot([
+        createNode({ id: `${side}-list`, tag: 'main', migaKey: 'list' }),
+        ...cards.flatMap((tags, index) => card(`${side}-${index}`, index, tags)),
+      ]);
+
+    const diff = compareSnapshots(
+      list('b', [
+        ['h3', 'p'],
+        ['h3', 'p', 'em'],
+      ]),
+      list('a', [['h3', 'em']]),
+    );
+
+    const isDoubted = (kind: string, tag: string): boolean | undefined =>
+      diff.changes.find((change) => change.kind === kind && change.tag === tag)?.ambiguous;
+    expect(isDoubted('added', 'em')).toBe(true);
+    // No paragraph is left anywhere.
+    expect(isDoubted('removed', 'p')).toBe(false);
+  });
+
   it('keeps the cards after a removed one aligned when its neighbour has the same height', () => {
     const keys = cardKeys(200);
     const heightOf = (key: number): number => 50 + ((key === 21 ? 20 : key) % 7) * 10;

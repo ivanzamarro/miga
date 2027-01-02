@@ -23,12 +23,15 @@
     "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "miga-ui": ["./src/index.ts"],
+      "miga-ui/vite": ["./src/adapters/vite.ts"]
     }
   },
   "include": [
     "src",
     "site",
+    "examples",
     "tests",
     "scripts",
     "vite.config.ts",

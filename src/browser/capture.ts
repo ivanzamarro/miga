@@ -21,10 +21,10 @@ import { collectShadowRoots, DEV_TOOL_TAGS } from './shadow';
 import { readStyles } from './styles';
 
 // Real pages show 1,200 to 4,300 elements, and an edit past the cut goes unseen.
-const DEFAULT_MAX_NODES = 5000;
-const DEFAULT_MAX_DEPTH = 64;
+export const DEFAULT_MAX_NODES = 5000;
+export const DEFAULT_MAX_DEPTH = 64;
 const DEFAULT_MAX_STRING_LENGTH = 80;
-const DEFAULT_MAX_TIME_MS = 250;
+export const DEFAULT_MAX_TIME_MS = 250;
 
 const EXCLUDED_TAGS: ReadonlySet<string> = new Set([
   'script',
@@ -65,9 +65,12 @@ interface TraverseFrame {
 
 type VisibilityState = 'visible' | 'skip-self' | 'skip-subtree';
 
+// Numbers start anywhere, so two page loads never give the same one to different elements. Visual
+// tests often fix `Math.random`.
 export function createNodeRefTracker(): NodeRefTracker {
   const refs = new WeakMap<Element, number>();
-  let nextId = 1;
+  const [high = 0, low = 0] = crypto.getRandomValues(new Uint32Array(2));
+  let nextId = (high >>> 12) * 2 ** 32 + low + 1;
   return {
     getId(element: Element): number {
       const existing = refs.get(element);
@@ -160,6 +163,11 @@ function readSafeIdentity(raw: string | null, maxLength: number): string | null 
     return null;
   }
   return safe;
+}
+
+// The first of a list of roles. Anything else in the attribute is text, and stays unread.
+function readRole(raw: string | null): string | null {
+  return /^\s*([a-z]{2,20}(?:-[a-z]{2,20})?)(?:\s+[a-z-]+)*\s*$/.exec(raw ?? '')?.[1] ?? null;
 }
 
 // Keyed by the raw no-namespace `class` attribute (what classList reflects) and owned by one
@@ -259,7 +267,7 @@ function buildNodeRecord(params: {
   const rawDomId = element.getAttribute('id');
   const migaKey = readSafeIdentity(rawMigaKey, maxStringLength);
   const domId = readSafeIdentity(rawDomId, maxStringLength);
-  const role = readSafeIdentity(element.getAttribute('role'), maxStringLength);
+  const role = readRole(element.getAttribute('role'));
   const classes = readSafeClasses(element, ctx.classCache, maxStringLength);
   const selector = buildRedactedSelector({
     tag,

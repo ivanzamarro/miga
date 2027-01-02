@@ -12,7 +12,6 @@ interface DemoRefs {
   readonly banner: HTMLElement;
   readonly card: HTMLElement;
   readonly actions: HTMLElement;
-  readonly addButton: HTMLButtonElement;
   readonly promoInput: HTMLInputElement;
   readonly clock: HTMLElement;
 }
@@ -73,7 +72,7 @@ function renderDemo(root: HTMLElement): DemoRefs {
   card.append(meta, titleRow, field, actions);
   root.replaceChildren(banner, card);
 
-  return { banner, card, actions, addButton, promoInput, clock };
+  return { banner, card, actions, promoInput, clock };
 }
 
 function initVanillaDemo(): void {
@@ -140,13 +139,13 @@ function initVanillaDemo(): void {
   noiseBtn.addEventListener('click', () => {
     const before = miga.capture();
 
+    // The clock is in `ignore`, and Miga never reads what somebody types. A hover or a focus ring
+    // would count: it is a change of style.
     tickOffset += 1;
     updateClock();
-    refs.addButton.classList.add('is-noise-hover');
-    refs.promoInput.focus({ preventScroll: true });
+    refs.promoInput.value += '0';
 
     const after = miga.capture();
-    refs.addButton.classList.remove('is-noise-hover');
 
     const diff = miga.compare(before, after, { settleReason: 'manual' });
     window.__MIGA_LAST_DIFF__ = diff;

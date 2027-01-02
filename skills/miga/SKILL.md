@@ -55,7 +55,7 @@ Verify UI and CSS edits against Miga's redacted HMR/Fast Refresh diff when a bro
    In Next.js any DOM change counts as an update. If the page changes on its own (clock, live data), read once more before you conclude that an edit had no effect.
 2. **Choose which view to inspect**:
    - Inspect `latest` for the edit you just saved.
-   - Inspect `baseline` whenever `status.hasPinnedBaseline === true` (the human pinned the exact starting point for this task).
+   - Inspect `baseline` whenever `status.hasPinnedBaseline === true` (the human pinned the page as it was just before one of the edits, usually the first of this task).
    - Inspect `cumulative` across multi-file or multi-tick edits to catch regressions introduced in earlier HMR ticks that no longer appear in `latest` (keeping the pre-task caveat in mind).
 3. **Fail closed on incomplete, broken, or post-reload evidence**:
    - Check `status.sessionId`, `status.navigationType`, `status.continuityBroken`, and the target reference's status (`status.latest`, `status.baseline`, or `status.cumulative`).
