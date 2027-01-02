@@ -1,6 +1,6 @@
 {
   "name": "miga-ui",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "See what changed: visual and semantic DOM diff overlay during frontend development.",
   "license": "MIT",
   "author": "Ivan Zamarro",
@@ -57,8 +57,26 @@
     },
     "./next": {
       "types": "./dist/adapters/next.d.ts",
+      "production": "./dist/adapters/next-production.js",
       "import": "./dist/adapters/next.js",
       "default": "./dist/adapters/next.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "core": [
+        "./dist/core/index.d.ts"
+      ],
+      "vite": [
+        "./dist/adapters/vite.d.ts"
+      ],
+      "webpack": [
+        "./dist/adapters/webpack.d.ts"
+      ],
+      "next": [
+        "./dist/adapters/next.d.ts"
+      ]
     }
   },
   "files": [
@@ -89,6 +107,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "css-loader": "^7.1.5",
+    "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "style-loader": "^4.0.0",

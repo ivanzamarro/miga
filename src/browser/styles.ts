@@ -114,8 +114,8 @@ function readElementStyles(style: StyleReader, element: Element): StyleWriter {
     out.objectFit = style.objectFit;
   }
   if (element.namespaceURI?.endsWith('/svg')) {
-    out.fill = style.fill;
-    out.stroke = style.stroke;
+    out.fill = readUrlSafe(style.fill);
+    out.stroke = readUrlSafe(style.stroke);
   }
   return out;
 }

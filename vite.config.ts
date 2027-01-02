@@ -45,6 +45,7 @@ export default defineConfig({
         'adapters/vite': resolve(import.meta.dirname, 'src/adapters/vite.ts'),
         'adapters/webpack': resolve(import.meta.dirname, 'src/adapters/webpack.ts'),
         'adapters/next': resolve(import.meta.dirname, 'src/adapters/next.ts'),
+        'adapters/next-production': resolve(import.meta.dirname, 'src/adapters/next-production.ts'),
       },
       formats: ['es'],
     },

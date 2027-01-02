@@ -541,7 +541,7 @@ describe('buildOverlayStyles', () => {
     expect(DEFAULT_OVERLAY_THEME.resized).toBe('#8a5e06');
     expect(DEFAULT_OVERLAY_THEME.styleChanged).toBe('#1f7a6e');
     expect(css).toContain(':host');
-    expect(css).toContain('all: initial;');
+    expect(css).toContain('all: initial !important;');
     expect(css).toContain('--miga-scale: 1;');
     expect(css).toContain('--miga-paper: #f8f3e6;');
     expect(css).toContain('--miga-ink: #252820;');

@@ -1,18 +1,34 @@
 // Pairs two sibling lists without keys as sequences, and tells which pairs are only a guess.
-import type { NodeRecord } from './types';
+import { readStableId } from './identity';
+import type { NodeRecord, Rect } from './types';
 
 export interface Alignment {
   /** Index pairs, in order. */
   readonly pairs: readonly (readonly [number, number])[];
-  /** Indexes whose counterpart another equally good alignment would change. */
+  /** Indexes whose counterpart another alignment, about as good, would change. */
   readonly unsureBefore: ReadonlySet<number>;
   readonly unsureAfter: ReadonlySet<number>;
 }
 
-interface Siblings {
-  readonly kinds: readonly number[];
-  readonly widths: readonly number[];
-  readonly heights: readonly number[];
+/** What tells a node from its siblings, as codes that compare fast. */
+export interface Likeness {
+  readonly tag: string;
+  /** Tag, role, classes and explicit identity. */
+  readonly kind: number;
+  /** The kinds of the whole subtree. */
+  readonly shape: number;
+  /** The tags of the whole subtree: it outlives renamed classes. */
+  readonly outline: number;
+  /** The shape plus the size of everything in it, except its own box: a grid stretches that one. */
+  readonly content: number;
+  readonly width: number;
+  readonly height: number;
+  readonly migaKey: string | null;
+  readonly classes: ReadonlySet<string>;
+  readonly childShapes: ReadonlySet<number>;
+  readonly box: Rect;
+  /** Set on the two sides of a pair that is already known: order cannot undo it. */
+  readonly pairId?: string;
 }
 
 interface Grid {
@@ -28,28 +44,105 @@ type CellValue = (row: number, col: number) => number;
 // Every pair of two lists is compared up to this many, and only nearby ones beyond it.
 const MAX_FULL_CELLS = 40_000;
 const BAND = 48;
+// Nothing outweighs a pair that a key, an id or a reference already settled.
+const KNOWN_PAIR = 64;
 // A sibling that kept its size outweighs several that only look alike; position breaks ties.
 const SAME_KIND = 8;
+const SHARED_CLASS = 6;
+const SAME_TAG = 5;
+const SAME_SHAPE = 4;
 const SAME_SIDE = 3;
 const SAME_SIZE = 16;
-const SAME_PLACE = 2;
+// An alignment that only misses the best one by a detail could be the real one. Worth less than any
+// pair, or leaving a node out would always be as good.
+const DOUBT_MARGIN = 4;
 // Past this many cells the lists differ too much in length to be worth the memory.
 const MAX_CELLS = 8_000_000;
 
-// Numbers compare much faster than signatures, and each row is compared with many others.
-function encodeSiblings(nodes: readonly NodeRecord[], codes: Map<string, number>): Siblings {
+/** Describes nodes from the inside out, each one the first time it is asked for. */
+export function createDescriber(
+  snapshots: readonly (readonly NodeRecord[])[],
+): (node: NodeRecord) => Likeness {
+  const codes = new Map<string, number>();
   const encode = (key: string): number => {
     const code = codes.get(key) ?? codes.size + 1;
     codes.set(key, code);
     return code;
   };
-  const kinds = nodes.map((node) => `${node.structuralSignature}|${node.migaKey}|${node.domId}`);
-  // A side only counts as the same within a kind.
-  return {
-    kinds: kinds.map(encode),
-    widths: nodes.map(({ docRect }, index) => encode(`${kinds[index]}|w${docRect.width}`)),
-    heights: nodes.map(({ docRect }, index) => encode(`${kinds[index]}|h${docRect.height}`)),
+  const childrenByParent = new Map<NodeRecord, NodeRecord[]>();
+  for (const nodes of snapshots) {
+    const nodeById = new Map(nodes.map((node) => [node.id, node]));
+    for (const node of nodes) {
+      const parent = nodeById.get(node.parentId ?? '');
+      if (parent !== undefined) {
+        const children = childrenByParent.get(parent) ?? [];
+        children.push(node);
+        childrenByParent.set(parent, children);
+      }
+    }
+  }
+  const known = new Map<NodeRecord, Likeness>();
+  const describe = (node: NodeRecord): Likeness => {
+    const earlier = known.get(node);
+    if (earlier !== undefined) {
+      return earlier;
+    }
+    const children = (childrenByParent.get(node) ?? []).map(describe);
+    const { tag, role, classes, migaKey, docRect: box } = node;
+    const kind = encode(`${tag}|${role}|${classes.join('.')}|${migaKey}|${readStableId(node)}`);
+    const shape = encode(`${kind}(${children.map((child) => child.shape)})`);
+    const outlines = children.map((child) => child.outline);
+    const inside = children.map((child) => `${child.content}:${child.width}:${child.height}`);
+    const likeness: Likeness = {
+      tag,
+      kind,
+      shape,
+      outline: encode(`${tag}<${outlines}>`),
+      content: encode(`${shape}[${inside}]`),
+      // A side only counts as the same within a kind.
+      width: encode(`${kind}|w${box.width}`),
+      height: encode(`${kind}|h${box.height}`),
+      migaKey,
+      classes: new Set(classes),
+      childShapes: new Set(children.map((child) => child.shape)),
+      box,
+    };
+    known.set(node, likeness);
+    return likeness;
   };
+  return describe;
+}
+
+/** `names`: the classes of `a` that the other list has at all. */
+function scoreKinds(a: Likeness, b: Likeness, names: readonly string[]): number {
+  if (a.pairId !== undefined || b.pairId !== undefined) {
+    return a.pairId === b.pairId ? KNOWN_PAIR : 0;
+  }
+  if (a.tag !== b.tag || a.migaKey !== b.migaKey) {
+    return 0;
+  }
+  // One that lives on inside the other got a wrapper, or lost it: that is its counterpart.
+  if (b.childShapes.has(a.shape) || a.childShapes.has(b.shape)) {
+    return 0;
+  }
+  if (a.kind === b.kind) {
+    return SAME_KIND;
+  }
+  return names.some((name) => b.classes.has(name)) ? SHARED_CLASS : SAME_TAG;
+}
+
+// A tag and a place are what any two blocks have in common when one replaces the other. The same box,
+// the same outline, or most of the children say that it is still the same one.
+function isGuess(a: Likeness, b: Likeness, names: readonly string[]): boolean {
+  if (scoreKinds(a, b, names) !== SAME_TAG) {
+    return false;
+  }
+  const isSameBox = a.box.width === b.box.width && a.box.height === b.box.height;
+  const shared = [...a.childShapes].filter((shape) => b.childShapes.has(shape)).length;
+  const isSameInside =
+    a.childShapes.size > 0 &&
+    (a.outline === b.outline || shared * 2 > Math.max(a.childShapes.size, b.childShapes.size));
+  return !isSameBox && !isSameInside;
 }
 
 // Each row keeps only the columns it can be compared with.
@@ -57,11 +150,28 @@ function countCells({ rows, cols, low, high }: Grid): number {
   return (rows + 1) * Math.min(cols + 1, high - low + 1);
 }
 
+// Five passes read each cell, and comparing long class lists is the slow part.
+function rememberCells(grid: Grid, value: CellValue): CellValue {
+  const width = countCells(grid) / (grid.rows + 1);
+  const cells = new Int16Array((grid.rows + 1) * width);
+  return (row, col) => {
+    const offset = col - Math.max(0, row + grid.low);
+    if (offset < 0 || offset >= width) {
+      return 0;
+    }
+    const index = row * width + offset;
+    // Zero means not read yet, so values are kept one higher.
+    const cell = cells[index] || value(row, col) + 1;
+    cells[index] = cell;
+    return cell - 1;
+  };
+}
+
 // Best total for pairing `row` onwards with `col` onwards, in order (a weighted longest common
 // subsequence). Outside the band it reads 0.
 function buildTotals({ rows, cols, low, high }: Grid, score: CellValue): CellValue {
   const width = countCells({ rows, cols, low, high }) / (rows + 1);
-  const totals = new Int32Array((rows + 1) * width);
+  const totals = new Float64Array((rows + 1) * width);
   const read = (row: number, col: number): number => {
     const offset = col - Math.max(0, row + low);
     return row > rows || offset < 0 || offset >= width ? 0 : (totals[row * width + offset] ?? 0);
@@ -103,7 +213,7 @@ function tracePairs(
   return pairs;
 }
 
-// What each index can become across all the best alignments: how many counterparts, and none.
+// What each index can become across all the good alignments: how many counterparts, and none.
 interface Fates {
   readonly counterparts: Int32Array;
   readonly alone: Uint8Array;
@@ -120,18 +230,18 @@ function collectFates(grid: Grid, score: CellValue): { rows: Fates; cols: Fates 
   const reversed = buildTotals(grid, (row, col) => score(rows - 1 - row, cols - 1 - col));
   const total = from(0, 0);
   const visit = (row: number, col: number): void => {
-    // Best total up to this cell: a best alignment goes through each step that completes it.
-    const left = total - reversed(rows - row, cols - col);
+    // Best total up to this cell: a good alignment goes through each step that completes it.
+    const left = total - DOUBT_MARGIN - reversed(rows - row, cols - col);
     const own = score(row, col);
-    if (own > 0 && own + from(row + 1, col + 1) === left) {
+    if (own > 0 && own + from(row + 1, col + 1) >= left) {
       fates.rows.counterparts[row] = (fates.rows.counterparts[row] ?? 0) + 1;
       fates.cols.counterparts[col] = (fates.cols.counterparts[col] ?? 0) + 1;
     }
     // Writes past the last index of a typed array are ignored.
-    if (from(row + 1, col) === left) {
+    if (from(row + 1, col) >= left) {
       fates.rows.alone[row] = 1;
     }
-    if (from(row, col + 1) === left) {
+    if (from(row, col + 1) >= left) {
       fates.cols.alone[col] = 1;
     }
   };
@@ -178,7 +288,7 @@ function addDisplaced(
   });
 }
 
-// In a list too long to compare in full, a row that changed while its old width or height lives on
+// In a list too long to compare in full, a row that changed while its old side or inside lives on
 // past the band, and not where it was paired, may have moved there instead.
 function addHiddenByBand(
   unsure: Set<number>,
@@ -202,27 +312,34 @@ function addHiddenByBand(
 
 /**
  * Pairs alike siblings in order, so several insertions and removals at once do not shift the rows
- * between them. A pair is sure only when every best alignment agrees on it.
+ * between them. A pair is sure only when every alignment about as good agrees on it.
  */
-export function alignSiblingLists(
-  before: readonly NodeRecord[],
-  after: readonly NodeRecord[],
-): Alignment {
-  const codes = new Map<string, number>();
-  const a = encodeSiblings(before, codes);
-  const b = encodeSiblings(after, codes);
-  const [rows, cols] = [before.length, after.length];
-  const score: CellValue = (row, col) => {
-    if (row >= rows || a.kinds[row] !== b.kinds[col]) {
+export function alignSiblingLists(a: readonly Likeness[], b: readonly Likeness[]): Alignment {
+  const [rows, cols] = [a.length, b.length];
+  const namesInB = new Set(b.flatMap((node) => [...node.classes]));
+  // Long class lists that were all renamed would otherwise be looked up again for every cell.
+  const names = a.map((node) => [...node.classes].filter((name) => namesInB.has(name)));
+  const compare: CellValue = (row, col) => {
+    const [from, to] = [a[row], b[col]];
+    const base = from && to ? scoreKinds(from, to, names[row] ?? []) : 0;
+    if (!from || !to || base === 0) {
       return 0;
     }
     const sides =
-      Number(a.widths[row] === b.widths[col]) + Number(a.heights[row] === b.heights[col]);
-    return SAME_KIND + (sides === 2 ? SAME_SIZE : sides * SAME_SIDE);
+      Number(from.box.width === to.box.width) + Number(from.box.height === to.box.height);
+    return (
+      base +
+      (from.shape === to.shape ? SAME_SHAPE : 0) +
+      (sides === 2 && from.content === to.content ? SAME_SIZE : sides * SAME_SIDE)
+    );
   };
-  const isSame = (index: number): boolean => score(index, index) === SAME_KIND + SAME_SIZE;
-  if (rows === cols && before.every((_, index) => isSame(index))) {
-    const pairs = before.map((_, index) => [index, index] as const);
+  const isSame = (from: Likeness, to: Likeness | undefined): boolean =>
+    from.pairId === to?.pairId &&
+    from.content === to?.content &&
+    from.width === to.width &&
+    from.height === to.height;
+  if (rows === cols && a.every((from, index) => isSame(from, b[index]))) {
+    const pairs = a.map((_, index) => [index, index] as const);
     return { pairs, unsureBefore: new Set(), unsureAfter: new Set() };
   }
   const shift = cols - rows;
@@ -234,13 +351,16 @@ export function alignSiblingLists(
     high: isFull ? cols : Math.max(0, shift) + BAND,
   };
   if (countCells(grid) > MAX_CELLS) {
-    return { pairs: [], unsureBefore: new Set(before.keys()), unsureAfter: new Set(after.keys()) };
+    return { pairs: [], unsureBefore: new Set(a.keys()), unsureAfter: new Set(b.keys()) };
   }
-  // Staying in place only chooses between equals. It proves nothing: rows shift when one leaves.
+  const score = rememberCells(grid, compare);
+  // Staying in place only chooses between equals, however many there are. It proves nothing: rows
+  // shift when one leaves.
+  const scale = Math.min(rows, cols) + 1;
   const placedScore: CellValue = (row, col) => {
-    const own = score(row, col);
-    const [from, to] = [before[row]?.docRect, after[col]?.docRect];
-    return own > 0 && from?.x === to?.x && from?.y === to?.y ? own + SAME_PLACE : own;
+    const own = score(row, col) * scale;
+    const [from, to] = [a[row]?.box, b[col]?.box];
+    return own > 0 && from?.x === to?.x && from?.y === to?.y ? own + 1 : own;
   };
   const pairs = tracePairs(grid, placedScore, buildTotals(grid, placedScore));
   const fates = collectFates(grid, score);
@@ -248,12 +368,20 @@ export function alignSiblingLists(
   const toBefore = new Map(pairs.map(([row, col]) => [col, row]));
   const unsureBefore = collectUnsure(fates.rows, new Set(toAfter.keys()));
   const unsureAfter = collectUnsure(fates.cols, new Set(toBefore.keys()));
-  for (const side of ['widths', 'heights'] as const) {
-    addDisplaced(unsureBefore, a[side], b[side], toAfter);
-    addDisplaced(unsureAfter, b[side], a[side], toBefore);
+  for (const [row, col] of pairs) {
+    const [from, to] = [a[row], b[col]];
+    if (from && to && isGuess(from, to, names[row] ?? [])) {
+      unsureBefore.add(row);
+      unsureAfter.add(col);
+    }
+  }
+  for (const side of ['width', 'height', 'content'] as const) {
+    const [own, other] = [a.map((node) => node[side]), b.map((node) => node[side])];
+    addDisplaced(unsureBefore, own, other, toAfter);
+    addDisplaced(unsureAfter, other, own, toBefore);
     if (!isFull) {
-      addHiddenByBand(unsureBefore, a[side], b[side], toAfter, grid.low, grid.high);
-      addHiddenByBand(unsureAfter, b[side], a[side], toBefore, -grid.high, -grid.low);
+      addHiddenByBand(unsureBefore, own, other, toAfter, grid.low, grid.high);
+      addHiddenByBand(unsureAfter, other, own, toBefore, -grid.high, -grid.low);
     }
   }
   return { pairs, unsureBefore, unsureAfter };

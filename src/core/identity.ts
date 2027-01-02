@@ -37,6 +37,14 @@ export function computeStructuralSignature(input: StructuralSignatureInput): str
   return `path=${ancestors.join('>')}|role=${role}|classes=${sortedClasses}`;
 }
 
+// React numbers these in render order (`:r1:`, `«r1»`, `_r_1_`), also inside the ids of libraries.
+const GENERATED_ID = /[:«]r[0-9a-z]+[:»]|_r_[0-9a-z]+_/i;
+
+/** The DOM id, unless a framework numbered it: then it names another element once one is added. */
+export function readStableId({ domId }: NodeRecord): string | null {
+  return domId !== null && GENERATED_ID.test(domId) ? null : domId;
+}
+
 export function indexUniqueByKey<K extends string | number>(
   nodes: readonly NodeRecord[],
   readKey: (node: NodeRecord) => K | null,
@@ -64,7 +72,7 @@ export function indexUniqueByKey<K extends string | number>(
 export function buildIdentityIndex(nodes: readonly NodeRecord[]): IdentityIndex {
   return {
     migaKeys: indexUniqueByKey(nodes, (node) => node.migaKey),
-    domIds: indexUniqueByKey(nodes, (node) => node.domId),
+    domIds: indexUniqueByKey(nodes, readStableId),
     nodeRefs: indexUniqueByKey(nodes, (node) => node.nodeRefId),
   };
 }

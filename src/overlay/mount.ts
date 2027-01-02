@@ -166,7 +166,8 @@ export function mountOverlay(options?: OverlayOptions): OverlayController {
   if (typeof document === 'undefined') {
     return createNoopController();
   }
-  const container = options?.container ?? document.body ?? document.documentElement;
+  // Beside <body>, not in it: one child more there changes what `:last-child` means to the page.
+  const container = options?.container ?? document.documentElement;
   if (container === null) {
     return createNoopController();
   }
@@ -175,8 +176,10 @@ export function mountOverlay(options?: OverlayOptions): OverlayController {
   let host: HTMLDivElement | null = doc.createElement('div');
   host.setAttribute('data-miga-overlay', 'true');
   const shadow = host.attachShadow({ mode: 'open' });
-  const styleEl = doc.createElement('style');
-  styleEl.textContent = buildOverlayStyles(options?.theme);
+  // Not a <style>: the security policy of the page (`style-src`) can forbid those.
+  const styles = new (win ?? globalThis).CSSStyleSheet();
+  styles.replaceSync(buildOverlayStyles(options?.theme));
+  shadow.adoptedStyleSheets = [styles];
   const svgLayer = doc.createElementNS(SVG_NS, 'svg');
   svgLayer.setAttribute('class', 'miga-arrows');
   svgLayer.setAttribute('aria-hidden', 'true');
@@ -450,7 +453,7 @@ export function mountOverlay(options?: OverlayOptions): OverlayController {
     syncPanel();
   };
 
-  shadow.append(styleEl, svgLayer, marksLayer, panel.root);
+  shadow.append(svgLayer, marksLayer, panel.root);
   container.append(host);
   if (win !== null) {
     win.addEventListener('scroll', scheduleScrollSync, { passive: true });

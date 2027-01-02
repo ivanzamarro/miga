@@ -530,18 +530,19 @@ export function attachNext(miga: MigaNextTarget, options?: AttachNextOptions): D
   };
 }
 
-export type NextConfigWithMiga<TConfig extends NextConfigLike> = Omit<TConfig, 'webpack'> & {
-  webpack: (
-    config: NextWebpackConfigLike,
-    context: NextWebpackContextLike,
-  ) => NextWebpackConfigLike;
-};
+/** An object: not the function or the promise that Next.js takes too. */
+type ConfigObject = object & { readonly call?: never; readonly then?: never };
 
-export function withMiga<TConfig extends NextConfigLike = NextConfigLike>(
+export function withMiga<TConfig extends ConfigObject = NextConfigLike & ConfigObject>(
   nextConfig?: TConfig,
   options?: MigaWebpackPluginOptions,
-): NextConfigWithMiga<TConfig> {
-  const base = (nextConfig ?? {}) as TConfig;
+): TConfig {
+  const base = (nextConfig ?? {}) as TConfig & NextConfigLike;
+  // Next.js sets this before it reads the config. Its production build uses Turbopack, which stops on
+  // a config with a `webpack` function, and ours would have nothing to do there.
+  if (process.env.NODE_ENV === 'production') {
+    return base;
+  }
   const userWebpack = base.webpack;
   const plugin = migaWebpackPlugin(options, 'next');
   return {

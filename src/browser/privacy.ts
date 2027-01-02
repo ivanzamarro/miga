@@ -4,6 +4,8 @@ export const REDACTED_TOKEN = '[redacted]';
 
 const DEFAULT_TOKEN_MAX_LENGTH = 80;
 const DEFAULT_SELECTOR_MAX_LENGTH = 120;
+// How much of a name is checked beyond the part that is kept.
+const CHECKED_MARGIN = 512;
 const MAX_SELECTOR_CLASSES = 3;
 
 const SENSITIVE_PATTERNS: readonly RegExp[] = [
@@ -19,8 +21,15 @@ const SENSITIVE_PATTERNS: readonly RegExp[] = [
   /(?:file:\/\/|(?:^|[\s'"(])\/(?:Users|home)\/|[A-Za-z]:\\[^\s]+)/i,
   /(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]+/,
   /sk-(?:proj|ant)-[A-Za-z0-9_-]+/,
-  /\bAKIA[0-9A-Z]{16}\b/,
+  /\bA[KS]IA[0-9A-Z]{16}\b/,
   /gh[pousr]_[A-Za-z0-9]+/,
+  /github_pat_\w+/,
+  /(?:npm|whsec|hf)_[A-Za-z0-9]{16,}/,
+  /(?:xox[a-z]|xapp|glpat|GOCSPX)-[\w-]{8,}/,
+  /ya29\.[\w-]{8,}/,
+  /AIza[\w-]{20,}/,
+  // A long run of mixed letters and several digits: nobody writes such a name, and many keys look so.
+  /(?=(?:[A-Za-z+/]*\d){3})(?=[\da-z+/]*[A-Z])(?=[\dA-Z+/]*[a-z])[A-Za-z\d+/]{36,}/,
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
   /(?:^|[^0-9a-fA-F])[0-9a-fA-F]{16,}(?:[^0-9a-fA-F]|$)/,
   /\d{6,}/,
@@ -55,7 +64,12 @@ function isSensitiveToken(value: string): boolean {
 }
 
 export function sanitizeToken(raw: string, maxLength = DEFAULT_TOKEN_MAX_LENGTH): string {
-  const trimmed = raw.trim();
+  // A name ends up in the Markdown that an agent reads: one line, and nothing that closes its quotes.
+  const trimmed = raw
+    .slice(0, maxLength + CHECKED_MARGIN)
+    .replace(/`/g, '')
+    .replace(/[\s\p{C}]+/gu, ' ')
+    .trim();
   if (trimmed.length === 0) {
     return '';
   }
@@ -67,7 +81,7 @@ export function sanitizeToken(raw: string, maxLength = DEFAULT_TOKEN_MAX_LENGTH)
 
 // Keeps only a short one-way fingerprint, so two images can be told apart but not identified.
 export function redactUrls(value: string): string {
-  return value.replace(/url\((?:"(?:[^"\\]|\\.)*"|[^)]*)\)/g, (url) => {
+  return value.replace(/url\((?:"[^"\\]*(?:\\.[^"\\]*)*"|[^)]*)\)/g, (url) => {
     let hash = 5381;
     for (let index = 0; index < url.length; index += 1) {
       hash = (hash * 33 + url.charCodeAt(index)) % 16777213;

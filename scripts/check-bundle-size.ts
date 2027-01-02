@@ -1,4 +1,5 @@
-// Measures built ESM output sizes (including imported local dist chunks) against gzip budgets.
+// Measures built ESM output sizes (including imported local dist chunks) against gzip budgets, and
+// against the sizes that the README and the site publish.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -27,6 +28,20 @@ const BUDGETS = [
   },
 ] as const;
 
+const ADAPTERS = ['vite own', 'next own', 'webpack own'];
+const WITH_RAW = ['core gzip', 'core raw', 'index gzip', 'index raw'];
+// Every size in the public texts, in the order that they appear. `raw` is before gzip, and `own`
+// leaves out the files that an adapter shares with the browser library.
+const PUBLISHED: Readonly<Record<string, readonly string[]>> = {
+  'README.md': ['core gzip', 'index gzip', ...ADAPTERS, ...WITH_RAW, ...ADAPTERS],
+  'site/index.html': ['core gzip', 'core gzip', 'index gzip', ...ADAPTERS],
+  'site/examples.ts': [],
+  'skills/miga/SKILL.md': [],
+};
+// Texts round to one decimal, and a few bytes more or less make nothing false.
+const PUBLISHED_TOLERANCE_KB = 0.1;
+const SIZE_RE = /((?:[\d.]+ \/ )*[\d.]+) ?kB\b/gi;
+
 function collectReachableFiles(entryFullPath: string): string[] {
   const visited = new Set<string>();
   const queue = [entryFullPath];
@@ -48,6 +63,7 @@ function collectReachableFiles(entryFullPath: string): string[] {
 }
 
 let failed = false;
+const measured = new Map<string, number>();
 for (const budget of BUDGETS) {
   const { entry, maxGzipBytes, label } = budget;
   const maxOwnGzipBytes = 'maxOwnGzipBytes' in budget ? budget.maxOwnGzipBytes : undefined;
@@ -77,6 +93,10 @@ for (const budget of BUDGETS) {
   const rawKb = (totalRaw / 1024).toFixed(2);
   const gzipKb = (totalGzip / 1024).toFixed(2);
   const ownKb = (ownGzip / 1024).toFixed(2);
+  const name = entry.replace(/^dist\/(?:adapters\/)?|(?:\/index)?\.js$/g, '');
+  measured.set(`${name} raw`, totalRaw / 1024);
+  measured.set(`${name} gzip`, totalGzip / 1024);
+  measured.set(`${name} own`, ownGzip / 1024);
   const chunkNote =
     files.length > 1
       ? ` (own ${ownKb} kB; includes ${files
@@ -94,6 +114,28 @@ for (const budget of BUDGETS) {
       `size check: ${entry} own gzip (${ownKb} kB) exceeds ${(maxOwnGzipBytes / 1024).toFixed(2)} kB`,
     );
     failed = true;
+  }
+}
+
+for (const [path, names] of Object.entries(PUBLISHED)) {
+  const sizes = [...readFileSync(resolve(root, path), 'utf8').matchAll(SIZE_RE)].flatMap((found) =>
+    (found[1] ?? '').split(' / '),
+  );
+  if (sizes.length !== names.length) {
+    console.error(
+      `size check: ${path} has ${sizes.length} sizes and PUBLISHED lists ${names.length}: ${sizes.join(', ')}`,
+    );
+    failed = true;
+    continue;
+  }
+  for (const [index, name] of names.entries()) {
+    const real = measured.get(name) ?? Number.NaN;
+    if (!(Math.abs(Number(sizes[index]) - real) < PUBLISHED_TOLERANCE_KB)) {
+      console.error(
+        `size check: ${path} says ${sizes[index]} kB for "${name}", and it is ${real.toFixed(1)} kB`,
+      );
+      failed = true;
+    }
   }
 }
 
